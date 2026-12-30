@@ -5,6 +5,7 @@ import { wach, wetter } from '../src/core/wetter';
 import { jahreszeit, wahl } from '../src/core/jahr';
 import type { Jahr, Lauf, Saison } from '../src/core/jahr';
 import { blickmatrix, lies, ort, schnuppen, sternzeit } from '../src/core/sterne';
+import { BRENNT, PLAETZE, STEIGT, raketen, silvester } from '../src/core/silvester';
 import { fenster } from '../src/core/trend';
 import { defaults } from '../src/core/state';
 import type { State } from '../src/core/state';
@@ -96,4 +97,20 @@ describe('Bilder aus dem privaten Repo', () => {
     expect(await ordner(cfg, 'bilder', f as unknown as typeof fetch)).toEqual([{ name: 'paket.json', sha: 'x1' }]); expect(await blob(cfg, 'x1', f as unknown as typeof fetch)).toBe('QUJDRA=='); expect(String(f.mock.calls[1]![0])).toBe('https://api.github.com/repos/a/b/git/blobs/x1');
   });
   it('kein Ordner ist kein Fehler', async () => expect(await ordner(cfg, 'bilder', (async () => antwort({}, 404)) as unknown as typeof fetch)).toEqual([]));
+});
+
+describe('Silvester', () => {
+  const am = (j: number, m: number, t: number, h: number, min = 0) => silvester(new Date(j, m - 1, t, h, min));
+  it('nur in dieser einen Nacht', () => { for (const x of [am(2026, 12, 30, 23, 59), am(2026, 12, 31, 12), am(2027, 1, 1, 3, 30), am(2027, 1, 1, 18), am(2027, 1, 2, 0, 5), am(2027, 7, 1, 0, 5)]) expect(x).toBe(0); });
+  it('abends einzelne Raketen, nach zwölf alles, gegen drei ist Ruhe', () => {
+    expect(am(2026, 12, 31, 19)).toBeGreaterThan(0); expect(am(2026, 12, 31, 19)).toBeLessThan(0.1); expect(am(2026, 12, 31, 23, 59)).toBeGreaterThan(am(2026, 12, 31, 22)); expect(am(2027, 1, 1, 0, 1)).toBe(1); expect(am(2027, 1, 1, 1)).toBeLessThan(0.6); expect(am(2027, 1, 1, 2, 55)).toBeLessThan(0.02);
+  });
+  it('Raketen bleiben im Bild, die großen neben der Uhr, und keine springt', () => {
+    expect(raketen(50, 0)).toEqual([]); let n = 0, wenig = 0;
+    for (let z = 30; z < 330; z += 0.5) {
+      const r = raketen(z, 1), spaeter = raketen(z + 0.04, 1); n += r.length; wenig += raketen(z, 0.05).length; expect(r.length).toBeLessThanOrEqual(PLAETZE);
+      for (const x of r) { expect(x.t).toBeGreaterThanOrEqual(-STEIGT); expect(x.t).toBeLessThanOrEqual(BRENNT); expect(Math.abs(x.x)).toBeLessThan(0.65); if (x.r > 0.13) expect(x.x).toBeGreaterThan(0); if (x.t < BRENNT - 0.05) expect(spaeter.some((y) => y.x === x.x && y.y === x.y && Math.abs(y.t - x.t - 0.04) < 1e-6)).toBe(true); }
+    }
+    expect(n / 600).toBeGreaterThan(8); expect(wenig / 600).toBeLessThan(1.2); expect(wenig).toBeGreaterThan(0);
+  });
 });

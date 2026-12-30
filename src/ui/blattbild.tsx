@@ -31,6 +31,7 @@ export function BildBlatt() {
     { id: 'fenster', wort: `${int(L.an)} von ${int(L.n)} Fenstern`, text: `Jedes ist ${int(g)} Gramm im Trend. Es geht Haus für Haus, von unten nach oben. Die übrigen Lichter sind Nachbarn, die gehen nach der Uhr.` },
     { id: 'mond', wort: f.on ? 'Der Mond' : 'Kein Mond', text: f.on ? 'Er wächst und steigt mit dem Fasten. Voll heißt: Ziel erreicht.' : 'Er geht auf, sobald du fastest.' },
     ...(fern ? wetter(s, t) : w).gruende,
+    ...(st.feuer > 0 ? [{ id: 'feuer', wort: 'Feuerwerk', text: 'Nur in der Silvesternacht. Kurz nach zwölf ist am meisten los.' }] : []),
     { id: 'bilder', wort: 'Die Bilder', text: 'Sie wechseln mit dem Stand der Sonne und der Jahreszeit. Gibt es für einen Moment mehrere, kommt jeden Tag ein anderes.' },
   ];
   return <Sheet title="Das Bild" voll>

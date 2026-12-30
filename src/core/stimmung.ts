@@ -3,6 +3,7 @@
 import type { Jahr, Saison, Wahl } from './jahr';
 import { jahreszeit, wahl } from './jahr';
 import { schnuppen } from './sterne';
+import { silvester } from './silvester';
 import { isMorning, sunElevation } from './sun';
 
 export interface Wetter { wolken: number; nebel: number; regen: number; schnee: number; wind: number; dunst: number }
@@ -16,6 +17,8 @@ export interface Stimmung extends Wetter {
   oben: Farbe; mitte: Farbe; unten: Farbe; hell: boolean;
   /** Sternschnuppen je Minute; Möwen 0 oder 1; was in der Luft liegt (1 Blüten, 2 Staub im Gegenlicht, 3 Blätter, 4 Glühwürmchen) und wie viel */
   schnuppen: number; moewen: number; teile: number; menge: number;
+  /** Feuerwerk an Silvester, 0 bis 1 */
+  feuer: number;
 }
 
 const sm = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -31,6 +34,7 @@ export function stimmung(al: Album, d: Date, w: Wetter, elev = sunElevation(d), 
   const [teile, menge] = zeit === 'fruehling' ? [1, (0.35 + 0.9 * w.wind) * (0.3 + 0.7 * trocken)] : zeit === 'herbst' ? [3, 0.30 + 0.9 * w.wind] : zeit === 'sommer' ? (dunkel > 0.55 ? [4, sm(0.55, 0.95, dunkel) * trocken] : [2, gold * trocken * 2]) : [2, gold * trocken * 0.8];
   const sterne = (1 - sm(-10, -4.5, elev)) * (1 - w.nebel) * (1 - w.regen) * (1 - w.schnee * 0.8) * sm(0.35, 0.95, dunkel);
   return {
+    feuer: silvester(d) * sm(0.35, 0.8, dunkel) * (1 - 0.7 * w.nebel),
     schnuppen: sterne > 0.4 ? schnuppen(d) * (0.2 + 0.8 * klar) : 0, moewen: sm(-3, 0, elev) * (trocken > 0.6 ? 1 : 0), teile, menge: Math.min(1, menge),
     ...w, wahl: v, elev, dunkel, oben: f(0), mitte: f(1), unten: f(2), hell: Math.min(...L.map((x) => kontrast(x, DUNKEL))) > Math.min(...L.map((x) => kontrast(x, HELL))),
     sterne, fenster: 0.70 + 0.30 * dunkel, glanz: 0.04 + 0.96 * dunkel * (1 + w.nebel * 0.9 + w.regen * 0.35),

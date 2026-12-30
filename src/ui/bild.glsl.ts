@@ -77,6 +77,7 @@ uniform vec3 uMid, uLow;         // Farbe des Himmels in der Mitte und am Horizo
 uniform vec4 uMo;                // Mond: x, y (Bildpixel), Anteil, Helligkeit
 uniform vec4 uW;                 // Nebel, Regen, Schnee, Wind
 uniform vec4 uSt;                // Sterne: Stärke, seitlicher Zug in Bildpixeln; Sternschnuppen je Minute; Möwen
+uniform int uFn; uniform vec4 uFa[14], uFb[14]; uniform vec3 uFl;   // Feuerwerk: Anzahl; Ort, Alter, Größe; Farbe, Zufall; Schein auf den Häusern
 uniform vec2 uTeil, uFen;        // was in der Luft liegt: 1 Blüten, 2 Staub, 3 Blätter, 4 Glühwürmchen, und wie viel; Fensterlicht direkt und als Schein
 uniform float uKorn;
 out vec4 o;
@@ -112,6 +113,31 @@ float moewen(vec2 p) {
   }
   return s;
 }
+/** Feuerwerk. Jeder Funke zieht eine Spur, die nachglüht und fällt; die Richtungen sind über eine Kugel gestreut. */
+vec3 feuer(vec2 p) {
+  vec3 o = vec3(0.);
+  for (int i = 0; i < uFn; i++) {
+    vec4 a = uFa[i], b = uFb[i]; float t = a.z, R = a.w, z = b.w, f = .0011 + R * .0040; vec2 q = p - a.xy;
+    if (t < 0.) {   // steigt noch: ein Punkt mit Schweif
+      q -= vec2(.010 * R * sin(t * 13. + z * 40.), R * 2.4 * t * (1. - .45 * t)); q.y *= q.y < 0. ? .10 : 1.; o += vec3(1., .66, .32) * (ex(dot(q, q) / (f * f)) * 1.1 + ex(dot(q, q) / (f * f * 14.)) * .10); continue;
+    }
+    float d = length(q), weide = step(.64, z), br = mix(3.1, 2.2, weide), g = R * mix(.09, .16, weide), hell = ex(t * mix(1.05, .62, weide)) * smoothstep(2.6, 1.5, t), r = R * (1. - ex(t * br));
+    // Blitz beim Platzen, danach beleuchteter Rauch
+    o += b.rgb * (ex(t * 1.2) * .085 * ex(d * d / (R * R * .85)) * (.25 + 1.2 * texture(tN, q * .8 + z * 7. + t * .012).r) + ex(t * 10.) * 2.4 * ex(d * d / (R * R * .03)));
+    if (d > R * 1.45) continue;
+    for (int s = 0; s < 4; s++) {
+      float fs = float(s), n = 13. + floor(z * 5.) + fs * 4., off = fs * .137, x = min(t, -log(max(.015, 1. - d / R)) / br); vec2 e = q + vec2(0., g * x * x);
+      float k = floor((atan(e.y, e.x) / 6.2831853 + .5 + off) * n), h = hash(vec2(k + fs * 71., z * 97.)), h2 = hash(vec2(k * 3. + fs, z * 53. + 4.)), an = ((k + .5 + (h - .5) * .74) / n - .5 - off) * 6.2831853, kugel = sqrt(1. - .90 * h2 * h2) * (.90 + .14 * h);
+      // Wann kam der Funke hier vorbei? So lange fällt und verglüht die Spur schon
+      x = min(t, -log(max(.015, 1. - d / (R * kugel))) / br); e = q + vec2(0., g * x * x); vec2 v = vec2(cos(an), sin(an)); float l = r * kugel, laengs = dot(e, v), quer = abs(e.x * v.y - e.y * v.x), alt = t - x, spitze = length(e - v * l);
+      float spur = ex(quer * quer / (f * f * .42)) * step(laengs, l) * step(0., laengs) * ex(alt * mix(5.5, 1.9, weide)), punkt = ex(spitze * spitze / (f * f * .9)), hof = ex(spitze * spitze / (f * f * 16.));
+      float glitzer = mix(1., 2.4 * step(.60, hash(vec2(k + fs * 13., floor(uT * 15. + h * 9.)))), smoothstep(.8, 1.7, t) * (1. - .6 * weide));
+      vec3 fa = mix(b.rgb, b.rgb * vec3(1., .45, .18), 1. - ex(alt * 2.2)); fa = mix(fa, vec3(1., .40, .10), .6 * smoothstep(1.1, 2.4, t));
+      o += ((mix(vec3(1., .95, .86), fa, smoothstep(.0, .5, t)) * 2.6 + .5) * punkt * glitzer + fa * hof * .30 * glitzer + fa * spur * 1.35) * hell;
+    }
+  }
+  return o;
+}
 float bank(vec2 p) { return texture(tN, vec2(p.x * .42 + uT * .0032, p.y * 1.1 + uT * .0006)).r; }
 vec3 nebelfarbe(vec2 p) { return mix(uLow, uMid, .35) * (1. + .35 * uW.x * uNacht) + vec3(.34, .155, .046) * uNacht * (.01 + .10 * uW.x) * ex(max(0., p.y - .10) / .20) * (.7 + .6 * texture(tN, vec2(p.x * .5, .3)).g); }
 
@@ -136,6 +162,7 @@ vec3 himmel(vec2 p, vec3 c) {
     }
     c += vec3(.62, .78, 1.) * mh * uNacht * (.030 * ex(r2 * .16) + .0075 * ex(r2 * .008));
   }
+  if (uFn > 0) c += feuer(p) + uFl * .030 * ex(max(0., p.y - .12) / .34);
   if (uSt.w > .01) c *= 1. - .72 * moewen(p) * uSt.w;
   return mix(c, nebelfarbe(p), 1. - ex(uW.x * (.45 + 1.1 * bank(p)) * 2.6 * ex(max(0., p.y - .15) / .42)));
 }
@@ -169,7 +196,7 @@ vec3 szene(vec2 p, float lod, out float hi, out vec3 g) {
   vec2 m = ort(p); g = zug(m, lod); vec3 h = himmel(p, g); hi = 1.;
   if (m.y < uQ.y + 2.) return h;
   vec3 k = textureLod(tM, (m - uQ.xy) / uQ.zw, lod + uLod.x).rgb; hi = k.r; if (hi > .995) return h;
-  vec3 c = land(laub(m), lod) + fenster(m, lod) * uFen.x;
+  vec3 c = land(laub(m), lod) * (1. + uFl * 1.5) + fenster(m, lod) * uFen.x;
   float fd = uW.x * (.45 + 1.1 * bank(p)), tief = max(.2, .35 + (k.g - .28) * 3.1), nb = 1. - ex((fd * 1.25 * ex(max(0., p.y - .12) / .30) + fd * .42) * tief);
   return mix(mix(c, nebelfarbe(p), nb), h, k.r);
 }
@@ -199,7 +226,8 @@ void main() {
     float wi = .10 + uW.w * 1.1, fern = smoothstep(.0, .10, z - .055), rg = uW.y > .01 ? ringe(vec2(p.x / z * 5.5, 1.7 / z)) * uW.y * fern : 0.;
     vec2 w = (n1 + n2 * .5) * wi * (.25 + fern) + rg * .05, q = vec2(p.x + w.x * .035, max(.028, -p.y + w.y * .16)), mq = ort(q);
     vec2 w2 = (n2 + n1.yx * .25) * wi * (.25 + fern) + rg * .05; c = land(m + vec2(w2.x * .012, w2.y * .030) * uA.w, wi * .5 + uW.y * .5);
-    float R = mix(.86, .42, smoothstep(.06, .85, -p.y)), l1; vec3 h0, s = szene(q, .6 + wi, l1, h0); c += max(vec3(0.), (s - h0) * l1) * R;
+    float R = mix(.86, .42, smoothstep(.06, .85, -p.y)), l1 = mq.y < uQ.y + 2. ? 1. : textureLod(tM, (mq - uQ.xy) / uQ.zw, 2. + wi + uLod.x).r;
+    vec3 h0 = zug(mq, .6 + wi); c += max(vec3(0.), himmel(q, h0) - h0) * l1 * R;   // nur was am Himmel dazukommt, mit weichem Rand an den Dächern
     c += (fenster(mq, 1. + wi) * .62 + fenster(mq + vec2(0., n2.y * .05 * wi) * uF.zw, 2.6) * .5) * uFen.x * R + schein(q, l1) * R * .9 + rg * .05 * uLow;
     c = mix(c, nebelfarbe(vec2(p.x, 0.)), 1. - ex(uW.x * (.45 + 1.1 * bank(p)) * .58 * pow(.034 / (.034 - ufer - p.y), .6)));
   } else { c = szene(p, 0., hi, gr); c += schein(p, hi); }

@@ -4,6 +4,7 @@
 import { FRAG, FRAG_LICHT, FRAG_MILCH, FRAG_STERN, VERT, VERT_LICHT, VERT_STERN } from './bild.glsl';
 import type { Album, Stimmung } from '../core/stimmung';
 import type { Wahl } from '../core/jahr';
+import { PLAETZE, raketen } from '../core/silvester';
 import { blickmatrix } from '../core/sterne';
 import type { Sterne } from '../core/sterne';
 
@@ -139,7 +140,11 @@ export class Maler {
     (Object.keys(tex) as (keyof typeof tex)[]).forEach((n, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex[n]); gl.uniform1i(this.loc(H, n), i); });
     const f1 = (n: string, x: number) => gl.uniform1f(this.loc(H, n), x), f2 = (n: string, x: number, y: number) => gl.uniform2f(this.loc(H, n), x, y), f3 = (n: string, x: readonly number[]) => gl.uniform3f(this.loc(H, n), x[0]!, x[1]!, x[2]!), f4 = (n: string, x: readonly number[]) => gl.uniform4f(this.loc(H, n), x[0]!, x[1]!, x[2]!, x[3]!);
     f4('uP', p.land); f4('uH', p.himmel); f4('uQ', p.maske.lage); f4('uF', p.licht); f4('uA', [p.mitte, p.achse, p.ufer, p.einheit]); f3('uC', [b.x - b.b / 2, b.oben, je]); f2('uR', W, hh); f2('uLod', stufe(la.b, p.land), stufe(hi.b, p.himmel));
-    f1('uT', z.zeit); f1('uMix', w.mix); f1('uNacht', s.dunkel); f3('uMid', s.mitte); f3('uLow', s.unten); f4('uW', [s.nebel, s.regen, s.schnee, s.wind]); f4('uSt', [this.S ? s.sterne : 0, zug, s.schnuppen, s.moewen]); f2('uTeil', s.teile, s.menge); f2('uFen', s.fenster, s.glanz); f1('uKorn', 0.020 + 0.012 * s.dunkel);
+    f1('uT', z.zeit); f1('uMix', w.mix); f1('uNacht', s.dunkel); f3('uMid', s.mitte); f3('uLow', s.unten); f4('uW', [s.nebel, s.regen, s.schnee, s.wind]); f4('uSt', [this.S ? s.sterne : 0, zug, s.schnuppen, s.moewen]); f2('uTeil', s.teile, s.menge); f2('uFen', s.fenster, s.glanz);
+    // Raketen: was gerade platzt, wirft für einen Moment farbiges Licht auf die Häuser
+    const R = raketen(z.zeit, s.feuer), Fa = new Float32Array(PLAETZE * 4), Fb = new Float32Array(PLAETZE * 4), Fl = [0, 0, 0]; R.forEach((x, i) => { Fa.set([x.x, x.y, x.t, x.r], i * 4); Fb.set([...x.farbe, x.z], i * 4); const h = x.t < 0 ? 0 : x.r * 4.2 * Math.exp(-x.t * 2.6); x.farbe.forEach((c, k) => { Fl[k]! += c * h; }); });
+    gl.uniform1i(this.loc(H, 'uFn'), R.length); f3('uFl', Fl); if (R.length) { gl.uniform4fv(this.loc(H, 'uFa'), Fa); gl.uniform4fv(this.loc(H, 'uFb'), Fb); }
+    f1('uKorn', 0.020 + 0.012 * s.dunkel);
     const mo = z.mond ? this.bahn(z.mond.t) : [0, -9999]; f4('uMo', [mo[0]!, mo[1]!, z.mond ? Math.max(0.06, z.mond.t) : 0, z.mond ? z.mond.hell : 0]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
