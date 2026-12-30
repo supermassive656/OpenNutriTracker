@@ -25,7 +25,9 @@ export async function sharePhoto(dataUrl: string, text: string): Promise<'geteil
   try { await Share.share({ files: [uri], text, dialogTitle: 'Foto teilen' }); return 'geteilt'; } catch (e) { if (cancelled(e)) return 'abgebrochen'; throw e; }
 }
 
+declare const __DEMO__: boolean;
 export async function saveFile(name: string, text: string): Promise<void> {
+  if (__DEMO__) throw new Error('Das ist die Vorschau, hier gibt es nichts zu sichern.');
   if (native) { const uri = await tempFile(name, text, true); try { await Share.share({ files: [uri], dialogTitle: 'Sicherung ablegen' }); } catch (e) { if (!cancelled(e)) throw e; } return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
