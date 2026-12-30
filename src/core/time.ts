@@ -74,6 +74,11 @@ export function weekday(key: string): number {
 
 export const WD_SHORT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 export const WD_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+/** "heute", "morgen", "gestern", sonst der Wochentag. Zählt Kalendertage, denn so redet man über Uhrzeiten. */
+export function dayWord(d: Date, now: Date): string {
+  const n = daysBetween(dateKey(now), dateKey(d));
+  return n === 0 ? 'heute' : n === 1 ? 'morgen' : n === -1 ? 'gestern' : WD_LONG[d.getDay()]!;
+}
 const MON = ['Jan', 'Feb', 'März', 'Apr', 'Mai', 'Juni', 'Juli', 'Aug', 'Sept', 'Okt', 'Nov', 'Dez'];
 
 export function fmtDay(key: string): string {

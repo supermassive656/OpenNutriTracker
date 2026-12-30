@@ -24,17 +24,17 @@ def nodes():
         except Exception: time.sleep(1)
     return []
 def texts(): return [n.get('text') or n.get('content-desc') for n in nodes() if n.get('text') or n.get('content-desc')]
-def find(pat, wait=12):
+def find(pat, wait=12, last=False):
     end = time.time() + wait
     while True:
-        for n in nodes():
+        for n in (reversed(nodes()) if last else nodes()):
             if re.search(pat, n.get('text', '')) or re.search(pat, n.get('content-desc', '')):
                 x1, y1, x2, y2 = map(int, re.findall(r'\d+', n['bounds']))
                 if x2 > x1 and y2 > y1: return (x1 + x2) // 2, (y1 + y2) // 2
         if time.time() > end: return None
         time.sleep(0.7)
-def tap(pat, wait=12, must=True):
-    p = find(pat, wait)
+def tap(pat, wait=12, must=True, last=False):
+    p = find(pat, wait, last)
     if not p:
         shot('fehlt-' + re.sub(r'\W+', '', pat)[:20]); print('Sichtbar:', texts()[:60])
         if must: raise SystemExit(f'Nicht gefunden: {pat}')
@@ -122,12 +122,29 @@ def main(apk):
     # Waage mit (falschen) Schlüsseln: Die Suche muss sauber laufen und sich abbrechen lassen
     k = '0123456789ABCDEF' * 2; share(code({'scale': {'cak': k, 'c1': k, 'c2': k}})); tap('^Gewicht$'); tap('^Wiegen$'); time.sleep(4); shot('26-suche'); print('Suche zeigt:', texts()[-8:]); alive()
     sh('input keyevent KEYCODE_BACK'); time.sleep(1); tap('^Heute$'); sh('cmd uimode night yes'); time.sleep(1); shot('27-ende')
+    mitteilung()
     abgleich()
     # Widget: anheften und auf dem Startbildschirm ansehen
     tap('^Mehr$'); [sh('input swipe 500 1700 500 500 150') for _ in range(3)]; time.sleep(1); tap('Bereiche und Aussehen'); tap('Fasten-Uhr auf den'); time.sleep(2); shot('50-widget-frage')
     if tap('(?i)^(add to home screen|add automatically|add|hinzufügen.*)$', must=False): time.sleep(2)
     sh('input keyevent KEYCODE_HOME'); time.sleep(3); shot('51-widget'); print('Widget angemeldet:', 'FastenWidget' in sh('dumpsys appwidget')); alive()
     err = [l for l in adb('logcat', '-d', '-s', 'Capacitor/Console:E', 'Capacitor:E').splitlines() if ' E ' in l]; print('Fehlerzeilen:', *err[:20], sep='\n'); print('FERTIG')
+
+def mitteilung():
+    """Die Nachricht am Abend muss wirklich erscheinen, die Endzeit nennen und beim Antippen den Planer öffnen."""
+    sh('cmd uimode night no'); tap('^Beenden$'); tap('^Jetzt beenden$'); time.sleep(1); see('Fasten starten'); time.sleep(5); shot('70-knopf'); print('Knopf:', [t for t in texts() if 'fertig' in t][:3])
+    n = dt.datetime(*map(int, sh('date +%Y-%m-%d-%H-%M').strip().split('-'))); at = n + dt.timedelta(minutes=2); tag = n - dt.timedelta(hours=5)
+    noon = dt.datetime(tag.year, tag.month, tag.day, 12) + dt.timedelta(days=1)
+    share(code({'plan': {'eatFrom': '12:00', 'eatTo': f'{n:%H:%M}', 'fastGoal': round((noon - at).total_seconds() / 3600, 4)}})); time.sleep(3)
+    sh('input keyevent KEYCODE_HOME')
+    for i in range(36):
+        if 'Jetzt fasten' in sh('dumpsys notification --noredact'): break
+        time.sleep(10)
+    else: print(sh(f'dumpsys alarm | grep -A3 "{PKG}"')[:3000]); raise SystemExit('Die Mitteilung kam nicht')
+    print('Mitteilung nach', i * 10, 's, geplant', f'{at:%H:%M}', 'jetzt', sh('date +%H:%M:%S').strip())
+    sh('cmd statusbar expand-notifications'); time.sleep(2); shot('71-mitteilung'); print('Text:', [t for t in texts() if re.search('fasten|Mittag', t)][:4]); see('^Jetzt fasten, (heute|morgen) um 12:00 fertig$')
+    tap('^Jetzt fasten'); time.sleep(3); see('Fertig (heute|morgen)', 20); shot('72-planer')
+    tap('^Fasten starten$', last=True); time.sleep(1.5); see('^Beenden$'); see('fertig .*um 12:00'); tap('^Beenden$'); tap('^16 h'); time.sleep(1); shot('73-laeuft'); sh('input keyevent KEYCODE_BACK'); time.sleep(1); alive(); print('ok Mitteilung erscheint, Antippen öffnet den Planer')
 
 def abgleich():
     """Der ganze Weg App -> GitHub -> App, auf einem eigenen Zweig mit ausgedachten Zahlen."""

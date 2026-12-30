@@ -1,7 +1,7 @@
 // Was ist jetzt dran? Immer genau eine Sache.
 import type { Exercise, Meal, Plan, State } from './state';
 import { addDays, atDay, clock, dayKey, fmtDur, fmtHm, hm, minOfDay, weekday, MIN } from './time';
-import { fastState } from './fast';
+import { endOf, fastState, firstMeal, fits, guessStart, when } from './fast';
 import { wokeAt } from './sleep';
 import { weekDue } from './week';
 
@@ -134,8 +134,9 @@ export function nextStep(s: State, now: Date): Step {
   }
 
   // --- Abend -------------------------------------------------------------
+  const start = guessStart(s, now);
   if (!fast.on && (track || ate) && (t >= to || (ate && lateMeal)) && !skipped('fasten')) {
-    return mk({ id: 'fasten', title: 'Fasten starten', sub: meals.length ? `${p.fastGoal} Stunden ab der letzten Mahlzeit.` : `${p.fastGoal} Stunden ab ${p.eatTo}.`, cta: 'Start', alt: 'Ich esse noch was' });
+    return mk({ id: 'fasten', title: 'Fasten starten', sub: `${start < now ? `Seit ${clock(start)} gerechnet` : 'Fängst du jetzt an,'} bist du ${when(endOf(start, p.fastGoal), now)} fertig. ${fits(p, start, p.fastGoal)}`, cta: 'Start', alt: 'Ich esse noch was' });
   }
   if (s.modules.essen === 'kcal' && meals.length > 0 && !marks.closed && fast.on && t >= to && !skipped('fertig')) {
     return mk({ id: 'fertig', title: 'War das alles?', sub: 'Nur vollständige Tage zählen für deinen Verbrauch.', cta: 'Ja, alles', alt: 'Fehlt noch was' });
@@ -153,7 +154,7 @@ export function nextStep(s: State, now: Date): Step {
     if (due[0]) return mk({ id: 'training', key: due[0].id, title: due[0].name, sub: `${due[0].min} Minuten.${due[0].how ? ' ' + due[0].how + '.' : ''}`, cta: 'Start', skip: true, exercise: due[0] });
   }
   if (t < from && !ate) {
-    return mk({ id: 'warten', title: fast.on ? 'Fasten läuft' : `Essen ab ${p.eatFrom}`, sub: fast.on ? (fast.done ? `${fast.goalMin / 60} Stunden sind voll.` : `Noch ${fmtDur(fast.goalMin - fast.min)} bis ${fast.goalMin / 60} Stunden.`) : `In ${fmtDur((from - t) / MIN)}.`, cta: fast.on ? undefined : 'Fasten nachtragen' });
+    return mk({ id: 'warten', title: fast.on ? 'Fasten läuft' : `Essen ab ${p.eatFrom}`, sub: fast.on ? (fast.done ? `Fertig seit ${clock(fast.goalAt)}. ${firstMeal(p.eatFrom)} ist ab ${p.eatFrom}.` : `Fertig um ${clock(fast.goalAt)}, noch ${fmtDur(fast.goalMin - fast.min)}.`) : `In ${fmtDur((from - t) / MIN)}.`, cta: fast.on ? undefined : 'Fasten nachtragen' });
   }
   return mk({ id: 'frei', title: 'Nichts offen.', sub: next ? `Als Nächstes: ${next.at} ${next.what}` : 'Der Rest des Tages gehört dir.' });
 }

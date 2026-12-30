@@ -55,7 +55,7 @@ export interface Profile { height: number; birthYear: number; male: boolean; sta
 
 export interface ScaleCfg { mac?: string; cak?: string; c1?: string; c2?: string; last?: string }
 
-export interface Reminders { wake: boolean; window: boolean; fast: boolean; snack: boolean; dinner: boolean; screens: boolean; training: boolean }
+export interface Reminders { wake: boolean; window: boolean; fast: boolean; snack: boolean; dinner: boolean; screens: boolean; training: boolean; start: boolean }
 
 export interface State {
   v: 1;
@@ -112,7 +112,7 @@ export function defaults(today: string): State {
     ],
     training: [], notes: [],
     scale: {},
-    reminders: { wake: true, window: false, fast: true, snack: true, dinner: true, screens: true, training: false },
+    reminders: { wake: true, window: false, fast: true, snack: true, dinner: true, screens: true, training: false, start: true },
     health: { on: false },
     sync: { repo: '', seen: [] },
     theme: 'auto',

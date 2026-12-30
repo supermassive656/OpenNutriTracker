@@ -1,9 +1,9 @@
 import { useEffect } from 'preact/hooks';
-import { fastState } from '../core/fast';
+import { endOf, fastState, firstMeal, guessStart, when } from '../core/fast';
 import { fixedPoints, nextStep } from '../core/plan';
 import type { Step } from '../core/plan';
 import { sky } from '../core/sun';
-import { MIN, WD_LONG, addDays, atDay, clock, dayKey, fmtDate, fmtDur, int, kg, weekday } from '../core/time';
+import { MIN, WD_LONG, addDays, atDay, clock, dayKey, dayWord, fmtDate, fmtDur, int, kg, weekday } from '../core/time';
 import { nights } from '../core/sleep';
 import { trendAt } from '../core/trend';
 import { estimateBurn, intakeByDay, targetFor } from '../core/burn';
@@ -17,16 +17,20 @@ const two = (n: number) => String(n).padStart(2, '0');
 /** Nur diese Ziffern laufen jede Sekunde, der Rest der Seite ruht. */
 function Uhr() {
   const s = state.value, t = sec.value, f = fastState(s, t);
-  let ms: number, sub: string, vor = '';
-  if (f.on) { ms = t.getTime() - f.start.getTime(); sub = f.done ? `${f.goalMin / 60} Stunden voll seit ${clock(f.goalAt)}` : `gefastet, ${f.goalMin / 60} Stunden um ${clock(f.goalAt)}`; }
+  let ms: number, sub: string, vor = '', dann = '';
+  if (f.on) {
+    ms = t.getTime() - f.start.getTime(); const p = s.plan, from = atDay(dayKey(t), p.eatFrom), w = dayWord(f.goalAt, t);
+    if (f.done) { sub = `gefastet, fertig seit ${clock(f.goalAt)}`; if (t < from) dann = `${firstMeal(p.eatFrom)} ab ${p.eatFrom}`; }
+    else { sub = 'gefastet'; dann = `fertig ${w === 'heute' ? '' : `${w} `}um ${clock(f.goalAt)}`; }
+  }
   else if (t < f.from) { ms = f.from.getTime() - t.getTime(); sub = `bis Essen ab ${clock(f.from)}`; }
   else if (!f.late) { ms = f.until.getTime() - t.getTime(); sub = `bis Küche zu um ${clock(f.until)}`; }
   else { ms = t.getTime() - f.until.getTime(); vor = '+'; sub = `seit Küche zu um ${clock(f.until)}`; }
   const x = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60);
   return <>
-    <div class="ziffern" role="timer" aria-label={`${h} Stunden ${m} Minuten ${sub}`} onClick={() => open('fasten')}>{vor}{h}:{two(m)}<i>{two(x % 60)}</i></div>
-    <p>{sub}</p>
-    <Btn klein icon="uhr" onClick={() => open('fasten', f.on ? 'ende' : 'start')}>{f.on ? 'Beenden' : 'Fasten starten'}</Btn>
+    <div class="ziffern" role="timer" aria-label={`${h} Stunden ${m} Minuten ${sub}${dann ? `, ${dann}` : ''}`} onClick={() => open('fasten')}>{vor}{h}:{two(m)}<i>{two(x % 60)}</i></div>
+    <p>{sub}{dann && <><br /><b>{dann}</b></>}</p>
+    <Btn klein icon="uhr" onClick={() => open('fasten')} sub={f.on ? undefined : `fertig ${when(endOf(guessStart(s, t), s.plan.fastGoal), t).replace(' um', '')}`}>{f.on ? 'Beenden' : 'Fasten starten'}</Btn>
   </>;
 }
 
@@ -46,7 +50,7 @@ function act(step: Step, which: 'cta' | 'alt') {
     case 'raus': markOut(); return;
     case 'essen': case 'snack': case 'abend': open('essen', { step: step.id }); return;
     case 'fasten': if (alt) skip('fasten'); else fastStart(); return;
-    case 'warten': open('fasten'); return;
+    case 'warten': open('fasten', 'nachtragen'); return;
     case 'fertig': if (alt) open('essen', {}); else closeDay(); return;
     case 'woche': open('woche'); return;
     case 'training': open('training', step.exercise?.id); return;

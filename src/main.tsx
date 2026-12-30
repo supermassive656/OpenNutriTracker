@@ -6,12 +6,13 @@ import { AppView } from './ui/app';
 import { importAny, open, pause, resume, say, setClock, sheet, start, state, tab, tick } from './app/store';
 import { appReady, applyUpdate } from './native/updates';
 import { Geraet, msg, native } from './native/env';
+import { onTapped } from './native/notify';
 
 const q = new URLSearchParams(location.search);
 if (q.get('t')) setClock(q.get('t')!); // nur für Vorschau und Tests
 
 appReady();
-void applyUpdate().then((reloading) => (reloading ? new Promise<void>(() => {}) : start())).then(() => {
+const ready = applyUpdate().then((reloading) => (reloading ? new Promise<void>(() => {}) : start())).then(() => {
   render(<AppView />, document.getElementById('app')!);
   setInterval(() => { if (!document.hidden) tick(); }, 1000); // im Hintergrund ruht alles
   if (state.value.ready) resume();
@@ -34,4 +35,6 @@ if (native) {
     if (datei || /panelka1:|```json|^\s*\{[\s\S]*\}\s*$/.test(text)) { try { say(importAny(text)); } catch (e) { say(msg(e)); } }
     else if (state.value.ready) open('notiz', { text });
   });
+  // Angetippte Mitteilung: gleich das passende Blatt öffnen
+  onTapped((go) => void ready.then(() => { if (!state.value.ready) return; tab.value = 'heute'; if (go === 'fasten') open('fasten'); else open('essen', { step: go }); }));
 } else document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); else resume(); });

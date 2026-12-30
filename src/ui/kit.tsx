@@ -25,9 +25,9 @@ export const Icon = ({ n, s = 24 }: { n: IconName; s?: number }) => (
   <svg class="icon" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={PATHS[n]} /></svg>
 );
 
-type BtnProps = { art?: 'licht' | 'still' | 'leise' | 'gefahr'; icon?: IconName; onClick: () => void; children?: ComponentChildren; disabled?: boolean; label?: string; klein?: boolean };
-export const Btn = ({ art = 'still', icon, onClick, children, disabled, label, klein }: BtnProps) => (
-  <button type="button" class={`btn ${art}${klein ? ' klein' : ''}${children ? '' : ' nur-icon'}`} onClick={onClick} disabled={disabled} aria-label={label}>{icon && <Icon n={icon} s={klein ? 18 : 21} />}{children}</button>
+type BtnProps = { art?: 'licht' | 'still' | 'leise' | 'gefahr'; icon?: IconName; onClick: () => void; children?: ComponentChildren; sub?: string; disabled?: boolean; label?: string; klein?: boolean };
+export const Btn = ({ art = 'still', icon, onClick, children, sub, disabled, label, klein }: BtnProps) => (
+  <button type="button" class={`btn ${art}${klein ? ' klein' : ''}${children ? '' : ' nur-icon'}${sub ? ' zwei' : ''}`} onClick={onClick} disabled={disabled} aria-label={label}>{icon && <Icon n={icon} s={klein ? 18 : 21} />}{sub ? <span>{children}<small>{sub}</small></span> : children}</button>
 );
 
 export const Row = ({ icon, title, sub, value, onClick, right }: { icon?: IconName; title: ComponentChildren; sub?: ComponentChildren; value?: ComponentChildren; onClick?: () => void; right?: ComponentChildren }) => {
@@ -46,8 +46,9 @@ export const RowSwitch = ({ title, sub, on, set }: { title: string; sub?: string
   <Row title={title} sub={sub} right={<Switch on={on} set={set} label={title} />} />
 );
 
-export function Chips<T extends string | number>({ list, value, set, label }: { list: readonly (readonly [T, string])[]; value: T | null; set: (v: T) => void; label: string }) {
-  return <div class="chips" role="radiogroup" aria-label={label}>{list.map(([v, t]) => <button type="button" role="radio" aria-checked={v === value} key={String(v)} onClick={() => set(v)}>{t}</button>)}</div>;
+/** Auswahl in einer Reihe. Ein dritter Text steht klein darunter, `breit` bekommt eine eigene Zeile. */
+export function Chips<T extends string | number>({ list, value, set, label, breit }: { list: readonly (readonly [T, string, string?])[]; value: T | null; set: (v: T) => void; label: string; breit?: T }) {
+  return <div class={`chips${list.some((x) => x[2]) ? ' zwei' : ''}`} role="radiogroup" aria-label={label}>{list.map(([v, t, sub]) => <button type="button" role="radio" aria-checked={v === value} key={String(v)} class={v === breit ? 'ganz' : undefined} onClick={() => set(v)}>{t}{sub && <small>{sub}</small>}</button>)}</div>;
 }
 export const Days = ({ value, set }: { value: number[]; set: (v: number[]) => void }) => (
   <div class="chips tage">{[1, 2, 3, 4, 5, 6, 0].map((d) => <button type="button" aria-pressed={value.includes(d)} key={d} onClick={() => set(value.includes(d) ? value.filter((x) => x !== d) : [...value, d].sort())}>{['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d]}</button>)}</div>
@@ -55,6 +56,10 @@ export const Days = ({ value, set }: { value: number[]; set: (v: number[]) => vo
 
 export const Field = ({ label, children, hint }: { label: string; children: ComponentChildren; hint?: ComponentChildren }) => (
   <label class="feld"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
+);
+/** Wie Field, aber für Reihen aus Knöpfen. Ein <label> würde beim Tippen auf die Überschrift den ersten Knopf drücken. */
+export const Gruppe = ({ label, children, hint }: { label: string; children: ComponentChildren; hint?: ComponentChildren }) => (
+  <div class="feld" role="group" aria-label={label}><span aria-hidden="true">{label}</span>{children}{hint && <small>{hint}</small>}</div>
 );
 export const Time = ({ label, value, set, hint }: { label: string; value: string; set: (v: string) => void; hint?: string }) => (
   <Field label={label} hint={hint}><input type="time" value={value} onChange={(e) => { const v = e.currentTarget.value; if (v) set(v); }} /></Field>

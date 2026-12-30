@@ -1,5 +1,6 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { State } from '../core/state';
+import type { Go } from '../core/remind';
 import { remindersFor } from '../core/remind';
 import { native } from './env';
 
@@ -23,7 +24,12 @@ export async function reschedule(s: State, now = new Date()): Promise<void> {
   const old = (await LocalNotifications.getPending()).notifications.map((n) => ({ id: n.id }));
   if (old.length) await LocalNotifications.cancel({ notifications: old });
   if (want.length) await LocalNotifications.schedule({
-    notifications: want.map((r) => ({ id: r.id, title: r.title, body: r.body, channelId: CH, schedule: { at: r.at, allowWhileIdle: true } })),
+    notifications: want.map((r) => ({ id: r.id, title: r.title, body: r.body, channelId: CH, ...(r.go ? { extra: { go: r.go } } : {}), schedule: { at: r.at, allowWhileIdle: true } })),
   });
   last = key;
+}
+
+/** Meldet, was eine angetippte Mitteilung öffnen soll. Kommt auch an, wenn die App dafür erst startet. */
+export function onTapped(f: (go: Go) => void) {
+  void LocalNotifications.addListener('localNotificationActionPerformed', (a) => { const go = (a.notification.extra as { go?: Go } | null | undefined)?.go; if (go) f(go); });
 }

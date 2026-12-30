@@ -17,7 +17,7 @@ await at('2026-12-30T10:20:00');
 await btn('Text einfügen').click(); await page.locator('textarea').fill('Hier ist deine Einrichtung:\n```json\n' + JSON.stringify(setup) + '\n```\nViel Erfolg'); await btn('Übernehmen').click();
 assert.equal(await step(), 'Aufstehen'); ok('Einrichtung aus eingefügtem Text');
 await btn('Ich bin auf').click(); assert.equal(await step(), 'Auf die Waage'); ok('Aufgestanden');
-await btn('Wiegen').click(); await btn('Fertig').waitFor({ timeout: 15000 }); await btn('Fertig').click();
+await btn('Wiegen').click(); const fertig = page.getByRole('button', { name: 'Fertig', exact: true }); await fertig.waitFor({ timeout: 15000 }); await fertig.click();
 let s = await st(); assert.equal(s.weights.length, 2); assert.equal(s.profile.restart, false); assert.equal(s.profile.startKg, s.weights[1].kg); assert.equal(s.profile.startDay, '2026-12-30'); ok(`Gewogen: ${s.weights[1].kg} kg, das ist der neue Start`);
 assert.equal(await step(), 'Raus ans Licht'); await btn('Los').click(); s = await st(); assert.ok(s.marks['2026-12-30'].out); ok(`Danach: ${await step()}`);
 
@@ -52,6 +52,17 @@ await page.getByRole('navigation').getByRole('button', { name: 'Gewicht' }).clic
 // Falsche Eingaben
 await page.getByRole('navigation').getByRole('button', { name: 'Mehr' }).click(); await btn('Sichern und laden').click(); await page.locator('textarea').fill('Hallo'); await btn('Übernehmen').click(); assert.match(await page.locator('.fehler').innerText(), /nichts anfangen/); const same = await st(); assert.equal(same.meals.length, s.meals.length); ok(`Unsinn wird abgelehnt: „${await page.locator('.fehler').innerText()}“`);
 await page.keyboard.press('Escape'); assert.equal(await page.locator('[role=dialog]').count(), 0);
+
+// Planer: Unter jeder Dauer steht die Endzeit, und das Fasten lässt sich auf das Mittagessen legen
+await at('2027-01-01T18:48:00'); const knopf = page.locator('.uhr button'), blatt = page.locator('.blatt'), karte = await page.locator('.jetzt').innerText();
+assert.match(await knopf.innerText(), /Fasten starten\s+fertig morgen 10:48/); assert.match(karte, /Fängst du jetzt an, bist du morgen um 10:48 fertig\. Mittagessen ist ab 12:00\./);
+await knopf.click(); assert.equal(await blatt.locator('.riesig').innerText(), '10:48'); assert.deepEqual((await blatt.getByRole('radiogroup', { name: 'Dauer' }).innerText()).split(/\n+/).filter((x) => /^\d\d:/.test(x)), ['07:48', '08:48', '10:48', '12:48', '14:48']);
+await blatt.getByText('Wie lange, und wann bin ich fertig?').click(); assert.equal(await blatt.locator('.riesig').innerText(), '10:48', 'Die Überschrift ist kein Knopf'); await blatt.getByRole('radio', { name: /^Bis zum Mittagessen/ }).click(); assert.equal(await blatt.locator('.riesig').innerText(), '12:00'); assert.match(await blatt.innerText(), /Genau zum Mittagessen/);
+await blatt.getByRole('radio', { name: /^Küche zu/ }).click(); assert.match(await blatt.getByRole('radio', { name: /^Bis zum/ }).innerText(), /17 h 30/); await blatt.getByRole('radio', { name: /^Jetzt/ }).click(); await blatt.getByRole('button', { name: 'Fasten starten' }).click();
+s = await st(); assert.ok(Math.abs(s.fasts.at(-1).goal - 17.2) < 0.02, String(s.fasts.at(-1).goal)); assert.equal(s.plan.fastGoal, 16); assert.match(await page.locator('.uhr').innerText(), /gefastet\s+fertig morgen um 12:00/);
+await at('2027-01-02T11:30:00'); assert.match(await page.locator('.uhr').innerText(), /fertig um 12:00/); await btn('Beenden').click(); assert.match(await blatt.innerText(), /Fertig heute um 12:00, noch 30 Min\. Genau zum Mittagessen/);
+await blatt.getByRole('radio', { name: /^16 h/ }).click(); s = await st(); assert.equal(s.fasts.at(-1).goal, 16); assert.match(await blatt.innerText(), /Fertig seit 10:48/); await btn('Diesen Lauf verwerfen').click(); assert.match(await page.locator('.uhr').innerText(), /bis Essen ab 12:00/);
+ok('Planer: Endzeit am Knopf, unter jeder Dauer und genau bis zum Mittagessen');
 
 // Nachrichten von Claude: Sie kommen bei jedem Öffnen, auch wenn der letzte Abgleich erst eine Minute her ist
 {

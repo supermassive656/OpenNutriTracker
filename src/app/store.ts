@@ -4,7 +4,7 @@ import type { Fast, Meal, NoteKind, Plan, Sleep, State, Training, Weight } from 
 import { defaults, hydrate, uid } from '../core/state';
 import { MIN, addDays, clock, dayKey, fmtDur, kg } from '../core/time';
 import { daily, house, trendAt, trendLine } from '../core/trend';
-import { endFast, running, startFast, guessStart } from '../core/fast';
+import { endFast, endOf, guessStart, running, startFast, when } from '../core/fast';
 import { advanceWake } from '../core/plan';
 import { fillUps, nights, sleepFromMarks } from '../core/sleep';
 import { applyPatch, readPatch } from '../core/bridge';
@@ -86,7 +86,7 @@ async function widget() {
   await Geraet.widget({
     fastet: !!f, start: f ? Date.parse(f.start) : 0, ziel: f?.goal ?? s.plan.fastGoal,
     zeile: e.on ? '' : n < e.from ? `Essen ab ${clock(e.from)}` : `Küche zu ${clock(e.until)}`,
-    gewicht: t ? `${kg(t.kg)} kg` : '',
+    gewicht: e.on ? `um ${clock(e.goalAt)}` : t ? `${kg(t.kg)} kg` : '', // beim Fasten steht hier die Endzeit
   });
 }
 
@@ -117,9 +117,9 @@ const ignore = (s: State, key: string) => ({ ...s.health, ignore: [...(s.health.
 export const removeWeight = (t: string) => setUndo((s) => ({ ...s, weights: s.weights.filter((w) => w.t !== t), health: s.weights.find((w) => w.t === t)?.src === 'health' ? ignore(s, t) : s.health }), 'Messung gelöscht.');
 
 // --- Fasten ------------------------------------------------------------
-export function fastStart(at?: Date) {
-  const t = at ?? guessStart(state.value, nowDate());
-  setUndo((s) => ({ ...s, fasts: startFast(s.fasts, t, s.plan.fastGoal), marks: unskip(s, 'fasten') }), `Fasten läuft seit ${clock(t)}.`);
+export function fastStart(at?: Date, goal = state.value.plan.fastGoal) {
+  const n = nowDate(), t = at ?? guessStart(state.value, n), end = endOf(t, goal);
+  setUndo((s) => ({ ...s, fasts: startFast(s.fasts, t, goal), marks: unskip(s, 'fasten') }), end > n ? `Fasten läuft. Fertig ${when(end, n)}.` : `Fasten läuft seit ${clock(t)}.`);
 }
 export function fastEnd(at?: Date) {
   const t = at ?? nowDate(), f = running(state.value);

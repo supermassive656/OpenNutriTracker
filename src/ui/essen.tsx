@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { estimateBurn, intakeByDay, targetFor } from '../core/burn';
-import { fastDays, fastHours } from '../core/fast';
+import { GOALS, endOf, fastDays, fastHours } from '../core/fast';
 import type { Meal } from '../core/state';
-import { WD_LONG, addDays, clock, dayKey, fmtDay, fmtDur, int, weekday } from '../core/time';
+import { WD_LONG, addDays, atDay, clock, dayKey, fmtDay, fmtDur, int, weekday } from '../core/time';
 import { closeDay, open, reopenDay, setGoal, state, today } from '../app/store';
 import { photoSrc } from '../native/storage';
 import { Btn, Chips, Icon, Platte, Row } from './kit';
@@ -39,7 +39,7 @@ export function Essen() {
       {sweet.length > 0 && <p class="leer" style="margin-top:14px">{sweet.includes(wd) ? 'Süß-Tag: Eine kleine Packung ist drin.' : nextSweet != null ? `Nächster Süß-Tag: ${WD_LONG[nextSweet]}.` : ''}</p>}
     </Platte>
     <Platte title="Fasten" side={ran.length ? `Ø ${fmtDur((ran.reduce((a, x) => a + x.h, 0) / ran.length) * 60)}` : undefined}>
-      <div style="margin-bottom:10px"><Chips label="Ziel in Stunden" list={[[13, '13'], [14, '14'], [16, '16'], [18, '18'], [20, '20']]} value={s.plan.fastGoal} set={setGoal} /></div>
+      <div style="margin-bottom:10px"><Chips label="Übliches Ziel in Stunden" list={GOALS.map((g) => [g as number, `${g} h`, clock(endOf(atDay(today.value, s.plan.eatTo), g))] as const)} value={s.plan.fastGoal} set={setGoal} /><p class="leer" style="margin-top:8px">Darunter steht, wann du fertig bist, wenn du um {s.plan.eatTo} aufhörst.</p></div>
       {ran.length ? <FastBars list={fd} goal={s.plan.fastGoal} fasts={s.fasts} edit={(f) => open('fasten', f)} /> : <p class="leer">Hier erscheinen die letzten 14 Tage, sobald ein Fasten zu Ende ist.</p>}
       {s.fasts.some((f) => f.end && fastHours(f) >= s.plan.fastGoal) && <p class="leer" style="margin-top:8px">Längstes: {fmtDur(Math.max(...s.fasts.filter((f) => f.end).map((f) => fastHours(f))) * 60)}.</p>}
     </Platte>

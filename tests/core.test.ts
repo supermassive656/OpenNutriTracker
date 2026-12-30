@@ -3,7 +3,7 @@ import { addDays, atDay, dayKey, daysBetween, fmtDur, fmtHm, hm } from '../src/c
 import { defaults, hydrate, merge, type State } from '../src/core/state';
 import { daily, fitLine, house, outlook, trendAt, trendLine } from '../src/core/trend';
 import { estimateBurn, targetFor } from '../src/core/burn';
-import { endFast, fastDays, fastState, guessStart, startFast } from '../src/core/fast';
+import { earlier, endFast, endOf, fastDays, fastState, fits, fmtGoal, guessStart, lastCall, startFast, untilMeal, when } from '../src/core/fast';
 import { advanceWake, nextStep, wakeHits } from '../src/core/plan';
 import { nights, since18, sleepStats } from '../src/core/sleep';
 import { addMeals, parseFddb, parseWhen } from '../src/core/fddb';
@@ -156,7 +156,45 @@ describe('Fasten', () => {
   it('schlägt die letzte Mahlzeit als Beginn vor', () => {
     const s = base({ meals: [{ id: '1', t: iso(T, '18:10'), name: 'x', kind: 'mahlzeit' }] });
     expect(guessStart(s, new Date(iso(T, '20:00'))).toISOString()).toBe(iso(T, '18:10'));
-    expect(guessStart(base(), new Date(iso(T, '21:00'))).toISOString()).toBe(iso(T, '20:00'));
+    expect(guessStart(base(), new Date(iso(T, '21:00'))).toISOString()).toBe(iso(T, '21:00')); // nichts eingetragen: ab jetzt
+    expect(guessStart(s, new Date(iso('2026-06-16', '09:00'))).toISOString()).toBe(iso('2026-06-16', '09:00'));
+  });
+  it('kennt zum Nachtragen einen früheren Beginn', () => {
+    const m = base({ meals: [{ id: '1', t: iso(T, '18:10'), name: 'x', kind: 'mahlzeit' }] });
+    expect(earlier(m, new Date(iso(T, '20:00')))).toEqual({ at: new Date(iso(T, '18:10')), what: 'Letzte Mahlzeit' });
+    expect(earlier(m, new Date(iso(T, '18:12')))).toBeNull();
+    expect(earlier(base(), new Date(iso(T, '21:00')))).toEqual({ at: new Date(iso(T, '20:00')), what: 'Küche zu' });
+    expect(earlier(base(), new Date(iso(T, '09:00')))).toEqual({ at: new Date(iso('2026-06-14', '20:00')), what: 'Küche zu' });
+  });
+});
+
+describe('Wann bin ich fertig?', () => {
+  const w = { eatFrom: '12:00', eatTo: '18:30', fastGoal: 16, screensOff: '00:15' }, d = (t: string, day = T) => new Date(iso(day, t));
+  it('nennt Tag und Uhrzeit', () => {
+    expect(when(endOf(d('18:00'), 16), d('18:00'))).toBe('morgen um 10:00');
+    expect(when(endOf(new Date('2026-06-16T00:30:00'), 16), new Date('2026-06-16T00:30:00'))).toBe('heute um 16:30');
+    expect(fmtGoal(16)).toBe('16 Stunden'); expect(fmtGoal(17.2)).toBe('17 h 12');
+  });
+  it('sagt, was die Endzeit fürs Essen heißt', () => {
+    expect(fits(w, d('18:00'), 16)).toBe('Mittagessen ist ab 12:00.');
+    expect(fits(w, d('18:00'), 16, true)).toBe('Mittagessen ist ab 12:00, bis dahin sind es 18 h.');
+    expect(fits(w, d('18:00'), 18)).toBe('Genau zum Mittagessen.'); expect(fits(w, d('20:02'), 16)).toBe('Genau zum Mittagessen.');
+    expect(fits(w, d('18:48'), 18)).toBe('Passt zum Mittagessen.'); expect(fits(w, d('18:48'), 20)).toBe('Das liegt in deiner Essenszeit.');
+    expect(fits(w, d('12:48'), 16)).toBe('Das ist mitten in der Nacht.'); expect(fits(w, d('04:00', '2026-06-14'), 16)).toBe('Da ist die Küche schon zu.');
+    expect(fits(w, d('15:00'), 16, true)).toBe('Mittagessen ist ab 12:00.'); // 21 Stunden schlägt die App nicht vor
+    expect(fits({ eatFrom: '08:00', eatTo: '16:00' }, d('16:00'), 16)).toBe('Genau zum Frühstück.');
+  });
+  it('rechnet bis zum ersten Essen, aber nur zwischen 12 und 20 Stunden', () => {
+    expect(untilMeal(w, d('18:48'))).toBeCloseTo(17.2, 5); expect(untilMeal(w, d('16:00'))).toBe(20); expect(untilMeal(w, d('12:48'))).toBeNull();
+    expect(untilMeal(w, new Date('2026-06-16T00:00:00'))).toBe(12); expect(untilMeal(w, new Date('2026-06-16T01:00:00'))).toBeNull();
+  });
+  it('findet abends den Moment, der genau bis zum Mittagessen reicht', () => {
+    expect(lastCall(w, T)).toEqual(d('20:00')); expect(lastCall({ ...w, fastGoal: 18 }, T)).toEqual(d('18:30')); // nie vor Küchenschluss
+    expect(lastCall({ ...w, fastGoal: 13, screensOff: '22:30' }, T)).toEqual(d('22:00')); // nie erst zum Schlafen
+  });
+  it('stimmt auch in der Nacht der Zeitumstellung', () => {
+    const a = new Date('2027-03-27T20:00:00'), z = endOf(a, 16); expect(z.getTime() - a.getTime()).toBe(16 * 3_600_000);
+    if (new Date('2027-03-27').getTimezoneOffset() !== new Date('2027-03-29').getTimezoneOffset()) expect(when(z, a)).toBe('morgen um 13:00');
   });
 });
 
@@ -217,7 +255,9 @@ describe('Was ist dran', () => {
   });
   it('erinnert auch ohne jeden Eintrag ans Fasten und lässt es morgens nachtragen', () => {
     const d = s({ marks: { [T]: { up: iso(T, '10:30'), out: iso(T, '11:00'), skip: ['waage', 'abend'] } } });
-    expect(at(d, '18:40')).toMatchObject({ id: 'fasten', sub: '16 Stunden ab 18:30.' });
+    expect(at(d, '18:40')).toMatchObject({ id: 'fasten', sub: 'Fängst du jetzt an, bist du morgen um 10:40 fertig. Mittagessen ist ab 12:00.' });
+    d.meals = [meal('18:10')]; d.marks[T]!.skip = ['waage'];
+    expect(at(d, '18:40').sub).toBe('Seit 18:10 gerechnet bist du morgen um 10:10 fertig. Mittagessen ist ab 12:00.'); d.meals = [];
     expect(at(d, '11:20')).toMatchObject({ id: 'warten', cta: 'Fasten nachtragen' });
   });
   it('fragt nur im Kalorien-Modus, ob der Tag vollständig ist', () => {

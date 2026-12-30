@@ -1,6 +1,6 @@
 // Fasten-Timer. Läuft vom letzten Bissen bis zum nächsten.
-import type { Fast, State } from './state';
-import { DAY_MS, MIN, atDay, dayKey, addDays, hm } from './time';
+import type { Fast, Meal, Plan, State } from './state';
+import { MIN, addDays, atDay, clock, dayKey, dayWord, fmtDur, hm } from './time';
 
 export interface FastNow { on: true; start: Date; goalAt: Date; min: number; goalMin: number; part: number; done: boolean }
 export interface EatNow { on: false; since?: Date; until: Date; from: Date; part: number; leftMin: number; late: boolean }
@@ -60,11 +60,56 @@ export function fastDays(fasts: Fast[], today: string, n = 14): { day: string; h
   });
 }
 
-/** Vorschlag, wann das Fasten begann: letzte Mahlzeit, sonst Ende des Fensters, nie in der Zukunft. */
-export function guessStart(s: Pick<State, 'meals' | 'plan'>, now: Date): Date {
-  const last = s.meals[s.meals.length - 1];
-  if (last && now.getTime() - Date.parse(last.t) < DAY_MS / 2) return new Date(last.t);
-  const end = atDay(dayKey(now), s.plan.eatTo);
-  if (end <= now && now.getTime() - end.getTime() < DAY_MS / 2 && !Number.isNaN(hm(s.plan.eatTo))) return end;
-  return now;
+/** Letzte eingetragene Mahlzeit der letzten `h` Stunden. */
+const lastMeal = (meals: Meal[], now: Date, h: number): Date | null => {
+  const m = meals[meals.length - 1], d = m && new Date(m.t);
+  return d && d <= now && now.getTime() - d.getTime() < h * 60 * MIN ? d : null;
+};
+/** Womit der Timer ohne Nachfrage beginnt: mit der letzten Mahlzeit von heute, sonst jetzt. */
+export const guessStart = (s: Pick<State, 'meals'>, now: Date): Date => lastMeal(s.meals, now, 12) ?? now;
+
+/** Ein früherer Beginn zum Nachtragen: letzte Mahlzeit, sonst wann die Küche zuletzt zumachte. */
+export function earlier(s: Pick<State, 'meals' | 'plan'>, now: Date): { at: Date; what: string } | null {
+  const m = lastMeal(s.meals, now, 20), late = now.getTime() - 5 * MIN;
+  if (m) return m.getTime() < late ? { at: m, what: 'Letzte Mahlzeit' } : null;
+  if (Number.isNaN(hm(s.plan.eatTo))) return null;
+  let at = atDay(dayKey(now), s.plan.eatTo);
+  if (at.getTime() > late) at = atDay(addDays(dayKey(now), -1), s.plan.eatTo);
+  return now.getTime() - at.getTime() < 20 * 60 * MIN ? { at, what: 'Küche zu' } : null;
+}
+
+// --- Vorausschau: Wann bin ich fertig, und was heißt das für morgen? ------
+export const GOALS = [13, 14, 16, 18, 20] as const;
+/** 16 -> "16 Stunden", 17,2 -> "17 h 12" */
+export const fmtGoal = (h: number) => (Number.isInteger(h) ? `${h} Stunden` : fmtDur(h * 60));
+/** Wie das erste Essen des Tages heißt, je nachdem, wann das Fenster aufgeht. */
+export const firstMeal = (from: string) => { const m = hm(from); return m < 10 * 60 + 30 ? 'Frühstück' : m <= 14 * 60 + 30 ? 'Mittagessen' : 'Essen'; };
+
+type Window = Pick<Plan, 'eatFrom' | 'eatTo'>;
+export const endOf = (start: Date, goal: number) => new Date(start.getTime() + goal * 60 * MIN);
+/** "morgen um 10:30" */
+export const when = (d: Date, now: Date) => `${dayWord(d, now)} um ${clock(d)}`;
+
+/** Was die Endzeit für das Essen heißt. `total` nennt auch, wie lange es bis dahin wäre. */
+export function fits(plan: Window, start: Date, goal: number, total = false): string {
+  const end = endOf(start, goal), name = firstMeal(plan.eatFrom);
+  if (end.getHours() < 6) return 'Das ist mitten in der Nacht.';
+  const wait = (atDay(dayKey(end), plan.eatFrom).getTime() - end.getTime()) / MIN, h = goal * 60 + wait;
+  if (Math.abs(wait) <= 3) return `Genau zum ${name}.`;
+  if (wait < 0) return end > atDay(dayKey(end), plan.eatTo) ? 'Da ist die Küche schon zu.' : wait >= -90 ? `Passt zum ${name}.` : 'Das liegt in deiner Essenszeit.';
+  return `${name} ist ab ${plan.eatFrom}${total && h <= 20 * 60 ? `, bis dahin sind es ${fmtDur(h)}` : ''}.`;
+}
+
+/** Stunden bis zum ersten Essen des nächsten Tages, wenn das ein sinnvolles Fasten ist (12 bis 20). */
+export function untilMeal(plan: Window, start: Date): number | null {
+  let at = atDay(dayKey(start), plan.eatFrom);
+  for (let i = 1; i < 3 && at.getTime() - start.getTime() < 12 * 60 * MIN; i++) at = atDay(addDays(dayKey(start), i), plan.eatFrom);
+  const h = Math.round((at.getTime() - start.getTime()) / MIN) / 60;
+  return h >= 12 && h <= 20 ? h : null;
+}
+
+/** Abends der Moment, ab dem das Fasten genau bis zum ersten Essen reicht. Nie, bevor die Küche zu ist, und nie erst zum Schlafen. */
+export function lastCall(plan: Window & Pick<Plan, 'fastGoal' | 'screensOff'>, day: string): Date {
+  const to = atDay(day, plan.eatTo).getTime(), at = atDay(addDays(day, 1), plan.eatFrom).getTime() - plan.fastGoal * 60 * MIN, off = atDay(day, plan.screensOff).getTime() - 30 * MIN;
+  return new Date(Math.max(to, Number.isNaN(off) ? at : Math.min(at, off)));
 }

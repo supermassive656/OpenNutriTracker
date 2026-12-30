@@ -1,1 +1,1 @@
-Nachrichten von Claude kommen jetzt bei jedem Öffnen an, nicht mehr nur alle halbe Stunde.
+Am Knopf „Fasten starten“ steht jetzt, wann du fertig wärst. Tippst du drauf, siehst du die Endzeit für jede Dauer und kannst genau bis zum Mittagessen fasten. Abends kommt eine Nachricht mit der Endzeit, wenn noch kein Fasten läuft.

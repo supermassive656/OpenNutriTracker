@@ -14,7 +14,7 @@ import { copyText, saveFile, shareText } from '../native/share';
 import { Geraet, msg, native } from '../native/env';
 import { http } from '../native/http';
 import { applySetup, close, doHealth, doSync, doUpdate, importAny, importFddb, nowDate, open, removeFood, say, set, setPlan, state, syncing, today, updateInfo } from '../app/store';
-import { Btn, Chips, Days, Field, Num, Platte, Row, RowSwitch, Sheet, Time } from './kit';
+import { Btn, Chips, Days, Field, Gruppe, Num, Platte, Row, RowSwitch, Sheet, Time } from './kit';
 
 export const go = (url: string) => { window.open(url, native ? '_system' : '_blank', 'noopener'); };
 const readFile = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onerror = () => rej(new Error('Die Datei ließ sich nicht lesen.')); r.onload = () => { const b = new Uint8Array(r.result as ArrayBuffer); let t: string; try { t = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { t = new TextDecoder('windows-1252').decode(b); } res(t); }; r.readAsArrayBuffer(f); });
@@ -28,10 +28,10 @@ export function PlanBlatt() {
   return <Sheet title="Tageszeiten" voll>
     <h3>Essen</h3>
     <div class="felder"><Time label="Ab" value={p.eatFrom} set={(eatFrom) => put({ eatFrom })} /><Time label="Küche zu" value={p.eatTo} set={(eatTo) => put({ eatTo })} /><Time label="Snack" value={p.snack} set={(snack) => put({ snack })} /><Time label="Abendessen" value={p.dinner} set={(dinner) => put({ dinner })} /></div>
-    <Field label="Süß-Tage"><Days value={p.sweetDays} set={(sweetDays) => put({ sweetDays })} /></Field>
+    <Gruppe label="Süß-Tage"><Days value={p.sweetDays} set={(sweetDays) => put({ sweetDays })} /></Gruppe>
     <h3>Schlaf</h3>
     <div class="felder"><Time label="Bildschirm aus" value={p.screensOff} set={(screensOff) => put({ screensOff })} /><Time label="Aufstehen zurzeit" value={w.now} set={(now) => put({ wake: { ...w, now, from: hm(now) > hm(w.from ?? now) ? now : w.from ?? now, since: today.value } })} /><Time label="Aufstehen später" value={w.goal} set={(goal) => put({ wake: { ...w, goal } })} /><Num label="Stufe" unit="Min" value={w.step} set={(v) => { if (v && v >= 5 && v <= 120) put({ wake: { ...w, step: v } }); }} /></div>
-    <Field label="So oft geschafft, dann früher"><Chips label="So oft geschafft" list={[[2, '2 Mal'], [3, '3 Mal'], [5, '5 Mal'], [7, '7 Mal']]} value={w.need} set={(need) => put({ wake: { ...w, need } })} /></Field>
+    <Gruppe label="So oft geschafft, dann früher"><Chips label="So oft geschafft" list={[[2, '2 Mal'], [3, '3 Mal'], [5, '5 Mal'], [7, '7 Mal']]} value={w.need} set={(need) => put({ wake: { ...w, need } })} /></Gruppe>
     <h3>Tempo</h3>
     <Chips label="Kilo pro Woche" list={[[0.25, '0,25'], [0.5, '0,5'], [0.75, '0,75']]} value={p.pace} set={(pace) => put({ pace })} />
     <p class="leer">Kilo pro Woche. Bei {int(b.kcal)} kcal Verbrauch sind das {int(z.kcal)} kcal am Tag.</p>
@@ -39,7 +39,7 @@ export function PlanBlatt() {
   </Sheet>;
 }
 
-const REMIND: [keyof typeof state.value.reminders, string, string][] = [['wake', 'Aufstehen', 'zur Aufstehzeit'], ['window', 'Essen ab', 'wenn das Fenster aufgeht'], ['fast', 'Fastenziel erreicht', ''], ['snack', 'Snack', ''], ['dinner', 'Abendessen', '15 Minuten vorher'], ['screens', 'Bildschirm aus', '15 Minuten vorher'], ['training', 'Training', '']];
+const REMIND: [keyof typeof state.value.reminders, string, string][] = [['wake', 'Aufstehen', 'zur Aufstehzeit'], ['window', 'Essen ab', 'wenn das Fenster aufgeht'], ['fast', 'Fastenziel erreicht', ''], ['snack', 'Snack', ''], ['dinner', 'Abendessen', '15 Minuten vorher'], ['start', 'Fasten starten', 'abends, mit der Uhrzeit, wann du fertig bist'], ['screens', 'Bildschirm aus', '15 Minuten vorher'], ['training', 'Training', '']];
 export function Erinnern() {
   const r = state.value.reminders, [ok, setOk] = useState<boolean | null>(null);
   useEffect(() => { void notifyAllowed().then(setOk); }, []);
@@ -54,8 +54,8 @@ export function Module() {
   const s = state.value, m = s.modules, put = (x: Partial<typeof m>) => set((q) => ({ ...q, modules: { ...q.modules, ...x } }));
   return <Sheet title="Bereiche und Aussehen">
     <div class="liste"><RowSwitch title="Gewicht" on={m.waage} set={(waage) => put({ waage })} /><RowSwitch title="Schlaf" on={m.schlaf} set={(schlaf) => put({ schlaf })} /><RowSwitch title="Training" on={m.training} set={(training) => put({ training })} /></div>
-    <Field label="Essen"><Chips label="Essen" list={[['aus', 'Aus'], ['zeit', 'Nur Zeiten'], ['kcal', 'Mit Kalorien']]} value={m.essen} set={(essen) => put({ essen })} /></Field>
-    <Field label="Aussehen" hint="Automatisch heißt: hell am Tag, dunkel nach Sonnenuntergang."><Chips label="Aussehen" list={[['auto', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']]} value={s.theme} set={(theme) => set((q) => ({ ...q, theme }))} /></Field>
+    <Gruppe label="Essen"><Chips label="Essen" list={[['aus', 'Aus'], ['zeit', 'Nur Zeiten'], ['kcal', 'Mit Kalorien']]} value={m.essen} set={(essen) => put({ essen })} /></Gruppe>
+    <Gruppe label="Aussehen" hint="Automatisch heißt: hell am Tag, dunkel nach Sonnenuntergang."><Chips label="Aussehen" list={[['auto', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']]} value={s.theme} set={(theme) => set((q) => ({ ...q, theme }))} /></Gruppe>
     {native && <Btn icon="uhr" onClick={() => void Geraet.anheften().catch((e) => say(msg(e)))}>Fasten-Uhr auf den Startbildschirm</Btn>}
     {s.foods.length > 0 && <><h3>Kacheln beim Essen</h3><div class="liste">{s.foods.map((f) => <Row key={f.id} title={f.name} sub={f.kcal ? `${int(f.kcal)} kcal` : undefined} right={<Btn art="leise" icon="muell" label={`${f.name} entfernen`} onClick={() => removeFood(f.id)} />} />)}</div></>}
   </Sheet>;
@@ -66,7 +66,7 @@ export function WerFelder() {
   return <>
     <div class="felder"><Num label="Größe" unit="cm" value={p.height} set={in_(120, 230, 'height')} /><Num label="Geburtsjahr" value={p.birthYear} set={in_(1920, 2012, 'birthYear')} />
       <Num label="Start" unit="kg" value={p.startKg} set={in_(35, 300, 'startKg')} /><Num label="Ziel" unit="kg" value={p.goalKg} set={in_(40, 250, 'goalKg')} /></div>
-    <Field label="Für die Rechnung" hint="Körperfett und Startwert des Verbrauchs hängen davon ab."><Chips label="Für die Rechnung" list={[['m', 'Mann'], ['w', 'Frau']]} value={p.male ? 'm' : 'w'} set={(v) => put({ male: v === 'm' })} /></Field>
+    <Gruppe label="Für die Rechnung" hint="Körperfett und Startwert des Verbrauchs hängen davon ab."><Chips label="Für die Rechnung" list={[['m', 'Mann'], ['w', 'Frau']]} value={p.male ? 'm' : 'w'} set={(v) => put({ male: v === 'm' })} /></Gruppe>
   </>;
 }
 export function Wer() {
