@@ -5,7 +5,9 @@ import type { State } from './state';
 import { shareable } from './bridge';
 import { clock, dayKey } from './time';
 
-export interface SyncCfg { repo: string; token: string }
+/** `branch` gibt es nur für den Probelauf in der eigenen Werkstatt, sonst gilt der Hauptzweig. */
+export interface SyncCfg { repo: string; token: string; branch?: string }
+const PROBE = 'proben-abgleich';
 export interface Letter { id: string; at: string; text: string; patch?: unknown }
 
 const API = 'https://api.github.com';
@@ -28,18 +30,20 @@ async function call(cfg: SyncCfg, path: string, init: RequestInit = {}, f: typeo
   throw new SyncError(`GitHub antwortet mit Fehler ${r.status}.`, r.status);
 }
 
+const ref = (cfg: SyncCfg) => (cfg.branch ? `?ref=${encodeURIComponent(cfg.branch)}` : '');
+
 /** Prüft Zugang und dass das Repo wirklich privat ist. Gesundheitsdaten gehen nie in ein öffentliches. */
 export async function check(cfg: SyncCfg, f: typeof fetch = fetch): Promise<void> {
   if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo)) throw new SyncError('Das Repo fehlt noch, Form: name/repo.', 0);
   const r = await call(cfg, '', {}, f);
   if (r.status === 404) throw new SyncError('Dieses Repo finde ich nicht. Stimmt der Name, und gilt der Schlüssel dafür?', 404);
   const j = await r.json() as { private?: boolean; permissions?: { push?: boolean } };
-  if (!j.private) throw new SyncError('Das Repo ist öffentlich. Hier kommen nur private infrage.', 0);
+  if (!j.private && cfg.branch !== PROBE) throw new SyncError('Das Repo ist öffentlich. Hier kommen nur private infrage.', 0);
   if (j.permissions && !j.permissions.push) throw new SyncError('Der Schlüssel darf nur lesen. Er braucht "Contents: Read and write".', 403);
 }
 
 async function read(cfg: SyncCfg, path: string, f: typeof fetch): Promise<{ text: string; sha: string } | null> {
-  const r = await call(cfg, `/contents/${path}`, {}, f);
+  const r = await call(cfg, `/contents/${path}${ref(cfg)}`, {}, f);
   if (r.status === 404) return null;
   const j = await r.json() as { content?: string; sha: string; encoding?: string; size?: number };
   if (j.encoding === 'base64' && j.content) return { text: dec(j.content), sha: j.sha };
@@ -54,13 +58,13 @@ export async function push(cfg: SyncCfg, s: State, now = new Date(), f: typeof f
   const body = JSON.stringify({ at: now.toISOString(), state: shareable(s) }, null, 1);
   for (let i = 0; i < 2; i++) {
     if (sha == null) {
-      const r = await call(cfg, `/contents/${FILE}`, {}, f);
+      const r = await call(cfg, `/contents/${FILE}${ref(cfg)}`, {}, f);
       sha = r.status === 404 ? '' : (await r.json() as { sha: string }).sha;
     }
     try {
       const r = await call(cfg, `/contents/${FILE}`, {
         method: 'PUT',
-        body: JSON.stringify({ message: `Stand ${dayKey(now)} ${clock(now)}`, content: enc(body), ...(sha ? { sha } : {}) }),
+        body: JSON.stringify({ message: `Stand ${dayKey(now)} ${clock(now)}`, content: enc(body), ...(sha ? { sha } : {}), ...(cfg.branch ? { branch: cfg.branch } : {}) }),
       }, f);
       if (r.status === 404) throw new SyncError('Dieses Repo finde ich nicht mehr.', 404);
       sha = (await r.json() as { content: { sha: string } }).content.sha;

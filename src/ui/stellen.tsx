@@ -12,6 +12,7 @@ import { notifyAllowed } from '../native/notify';
 import { REPO_URL, VERSION } from '../native/updates';
 import { copyText, saveFile, shareText } from '../native/share';
 import { msg, native } from '../native/env';
+import { http } from '../native/http';
 import { applySetup, close, doHealth, doSync, doUpdate, importAny, importFddb, nowDate, open, removeFood, say, set, setPlan, state, syncing, today, updateInfo } from '../app/store';
 import { Btn, Chips, Days, Field, Num, Platte, Row, RowSwitch, Sheet, Time } from './kit';
 
@@ -135,7 +136,7 @@ export function ClaudeBlatt() {
   const connect = async () => {
     const cfg = { repo: repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/(\.git)?\/*$/, ''), token: key.trim() };
     setBusy(true); setErr('');
-    try { await check(cfg); resetSyncCache(); set((q) => ({ ...q, sync: { ...q.sync, repo: cfg.repo, token: cfg.token, error: undefined } })); if (await doSync()) say('Verbunden. Der erste Stand ist abgelegt.'); }
+    try { await check(cfg, http); resetSyncCache(); set((q) => ({ ...q, sync: { ...q.sync, repo: cfg.repo, token: cfg.token, error: undefined } })); if (await doSync()) say('Verbunden. Der erste Stand ist abgelegt.'); }
     catch (e) { setErr(e instanceof SyncError ? e.message : 'Keine Verbindung zu GitHub.'); } finally { setBusy(false); }
   };
   const share = <><h3>Ohne GitHub</h3><p>Den Stand als Text in einen Chat geben. Was Claude zurückschreibt, fügst du unter „Sichern und laden“ ein.</p><div class="reihe voll"><Btn onClick={() => void copyText(summary(s, nowDate())).then((ok) => say(ok ? 'Kopiert.' : 'Kopieren ging nicht.'))}>Kopieren</Btn><Btn onClick={() => void shareText(summary(s, nowDate()), 'An Claude schicken')}>Teilen</Btn></div></>;
@@ -176,7 +177,7 @@ export function Laden() {
     <Einfuegen />
     <h3>Sichern</h3><p>Eine Datei mit allem außer Fotos und dem GitHub-Zugang. Sie enthält die Schlüssel der Waage.{state.value.exported ? ` Zuletzt am ${fmtDate(dayKey(state.value.exported))}.` : ''}</p>
     <Btn onClick={() => void backup()}>Sicherung ablegen</Btn>
-    {y.token && <Btn disabled={busy} onClick={async () => { setBusy(true); try { const m = applySetup(JSON.stringify(await restore({ repo: y.repo, token: y.token! }))); close(); say(m); } catch (e) { say(msg(e)); } finally { setBusy(false); } }}>Aus GitHub zurückholen</Btn>}
+    {y.token && <Btn disabled={busy} onClick={async () => { setBusy(true); try { const m = applySetup(JSON.stringify(await restore({ repo: y.repo, token: y.token!, branch: y.branch }, http))); close(); say(m); } catch (e) { say(msg(e)); } finally { setBusy(false); } }}>Aus GitHub zurückholen</Btn>}
   </Sheet>;
 }
 

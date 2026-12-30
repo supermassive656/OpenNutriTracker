@@ -60,6 +60,13 @@ describe('Health Connect', () => {
     const s = base(); s.weights = [{ t: '2026-12-29T10:30:20Z', kg: 100.4, src: 'waage' }];
     expect(mergeHealth(s, { sleep: [], steps: {}, meals: [], weights: [{ t: '2026-12-29T10:30:00Z', kg: 100.4, src: 'health' }], from: [] }).weights).toHaveLength(1);
   });
+  it('holt Gelöschtes nicht zurück und schaltet Kalorien ein, sobald welche kommen', () => {
+    const w = { t: '2026-12-29T10:30:00Z', kg: 100.4, src: 'health' as const }, meals = toMeals([{ dataType: 'dietaryEnergyConsumed', value: 610, unit: 'kilocalorie', startDate: '2026-12-29T12:00:00Z', endDate: '2026-12-29T12:01:00Z', platformId: 'm1' }], []);
+    const s = base(); s.health.ignore = [w.t];
+    const a = mergeHealth(s, { sleep: [], steps: {}, meals, weights: [w], from: [] });
+    expect(a.weights).toHaveLength(0); expect(a.modules.essen).toBe('kcal');
+    expect(mergeHealth({ ...a, meals: [], health: { on: true, ignore: ['hc-m1'] } }, { sleep: [], steps: {}, meals, weights: [], from: [] }).meals).toHaveLength(0);
+  });
   it('die Uhr schlägt den Tipp auf „Ich bin auf“, auch wenn der länger ist', () => {
     const s = hydrate({ ...base(), sleep: [{ bed: '2026-12-29T01:00:00Z', wake: '2026-12-29T10:30:00Z', min: 560, src: 'hand' }, toSleep(night)] }, '2026-12-30');
     expect(nights(s.sleep, '2026-12-29', 1)[0]!.min).toBe(455);

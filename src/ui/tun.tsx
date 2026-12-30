@@ -1,6 +1,5 @@
 // Blätter für den Tag: Fasten, Wiegen, Essen, Aufschreiben, Training, Schlaf.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { CapacitorHttp } from '@capacitor/core';
 import { fastState, guessStart, running } from '../core/fast';
 import type { Exercise, Fast, Meal, MealKind, NoteKind, State } from '../core/state';
 import { uid } from '../core/state';
@@ -14,6 +13,7 @@ import { weigh } from '../scale/ble';
 import { ScaleError, Weighing } from '../scale/session';
 import { SimScale } from '../scale/sim';
 import { Geraet, msg, native } from '../native/env';
+import { http } from '../native/http';
 import { photoSrc, savePhoto } from '../native/storage';
 import { sharePhoto, shareText } from '../native/share';
 import { addMeal, addNote, addTraining, addWeight, close, editFast, editMeal, fastEnd, fastStart, haus, keepFood, markUp, marks, nowDate, open, removeFast, removeMeal, say, sec, set, setGoal, setSleep, state, today, trend } from '../app/store';
@@ -175,12 +175,7 @@ export function EssenBlatt({ arg }: { arg?: unknown }) {
   </Sheet>;
 }
 
-const get = async (url: string): Promise<unknown> => {
-  if (!native) { const r = await fetch(url); if (!r.ok) throw new Error(String(r.status)); return r.json(); }
-  const r = await CapacitorHttp.get({ url, headers: { 'User-Agent': 'Panelka/1.0 (private Android-App)', Accept: 'application/json' }, connectTimeout: 9000, readTimeout: 14_000 });
-  if (r.status !== 200) throw new Error(String(r.status));
-  return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
-};
+const get = async (url: string): Promise<unknown> => { const r = await http(url, { headers: { Accept: 'application/json' } }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
 type Detector = { detect(i: ImageBitmap): Promise<{ rawValue: string }[]> };
 const Detect = (globalThis as { BarcodeDetector?: new (o?: { formats: string[] }) => Detector }).BarcodeDetector;
 

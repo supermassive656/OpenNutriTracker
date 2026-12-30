@@ -58,14 +58,17 @@ export function toMeals(kcal: HealthSample[], prot: HealthSample[]): Meal[] {
 }
 
 /** Neues dazulegen. Eigene Messungen und Einträge gewinnen immer. */
-export function mergeHealth(s: State, h: Pulled): State {
+export function mergeHealth(s: State, got: Pulled): State {
+  const gone = new Set(s.health.ignore ?? []), h = { ...got, weights: got.weights.filter((w) => !gone.has(w.t)), meals: got.meals.filter((m) => !gone.has(m.id)) };
   const near = (a: string, b: string, min: number) => Math.abs(Date.parse(a) - Date.parse(b)) < min * 60_000;
   const weights = [...s.weights, ...h.weights.filter((w) => !s.weights.some((o) => near(o.t, w.t, 3) || (o.t.slice(0, 10) === w.t.slice(0, 10) && Math.abs(o.kg - w.kg) < 0.05)))];
   const sleep = [...s.sleep.filter((o) => !(o.src === 'health' && h.sleep.some((n) => near(n.bed, o.bed, 240)))), ...h.sleep.filter((n) => !s.sleep.some((o) => o.src !== 'health' && o.src !== 'hand' && near(o.wake, n.wake, 45)))];
   const ids = new Set(h.meals.map((m) => m.id));
   const meals = h.meals.length ? [...s.meals.filter((m) => !ids.has(m.id)), ...h.meals] : s.meals;
   const byT = (a: { t: string }, b: { t: string }) => Date.parse(a.t) - Date.parse(b.t);
-  return { ...s, weights: weights.sort(byT), meals: [...meals].sort(byT), sleep: sleep.sort((a, b) => Date.parse(a.wake) - Date.parse(b.wake)), steps: { ...s.steps, ...h.steps }, health: { ...s.health, last: new Date().toISOString() } };
+  // Sobald Kalorien ankommen, zeigt die App sie auch.
+  const modules = s.modules.essen === 'zeit' && h.meals.some((m) => !s.meals.some((o) => o.id === m.id)) ? { ...s.modules, essen: 'kcal' as const } : s.modules;
+  return { ...s, modules, weights: weights.sort(byT), meals: [...meals].sort(byT), sleep: sleep.sort((a, b) => Date.parse(a.wake) - Date.parse(b.wake)), steps: { ...s.steps, ...h.steps }, health: { ...s.health, last: new Date().toISOString() } };
 }
 
 export async function writeWeight(w: Weight): Promise<void> {

@@ -10,7 +10,8 @@ import { fillUps, nights, sleepFromMarks } from '../core/sleep';
 import { applyPatch, readPatch } from '../core/bridge';
 import { addMeals, parseFddb } from '../core/fddb';
 import type { Letter } from '../core/sync';
-import { SyncError, letters as fetchLetters, push } from '../core/sync';
+import { SyncError, check, letters as fetchLetters, push } from '../core/sync';
+import { http } from '../native/http';
 import { load, save, dropPhoto } from '../native/storage';
 import { mergeHealth, pullHealth, writeWeight } from '../native/health';
 import { notifyAllowed, reschedule } from '../native/notify';
@@ -112,7 +113,8 @@ export function addWeight(w: Omit<Weight, 't'> & { t?: string }, quiet = false) 
   if (state.value.health.on) void writeWeight(x);
   if (!quiet) say(`${kg(x.kg)} kg eingetragen.`, () => { set(() => before); toast.value = null; });
 }
-export const removeWeight = (t: string) => setUndo((s) => ({ ...s, weights: s.weights.filter((w) => w.t !== t) }), 'Messung gelöscht.');
+const ignore = (s: State, key: string) => ({ ...s.health, ignore: [...(s.health.ignore ?? []).slice(-300), key] });
+export const removeWeight = (t: string) => setUndo((s) => ({ ...s, weights: s.weights.filter((w) => w.t !== t), health: s.weights.find((w) => w.t === t)?.src === 'health' ? ignore(s, t) : s.health }), 'Messung gelöscht.');
 
 // --- Fasten ------------------------------------------------------------
 export function fastStart(at?: Date) {
@@ -150,7 +152,7 @@ export function addMeal(m: Omit<Meal, 'id'> & { id?: string }) {
 }
 export const editMeal = (id: string, next: Partial<Meal>) => set((s) => ({ ...s, meals: s.meals.map((m) => (m.id === id ? { ...m, ...next } : m)).sort((a, b) => Date.parse(a.t) - Date.parse(b.t)) }));
 export function removeMeal(m: Meal) {
-  setUndo((s) => ({ ...s, meals: s.meals.filter((x) => x.id !== m.id) }), `${m.name} gelöscht.`);
+  setUndo((s) => ({ ...s, meals: s.meals.filter((x) => x.id !== m.id), health: m.id.startsWith('hc-') ? ignore(s, m.id) : s.health }), `${m.name} gelöscht.`);
   if (m.photo) setTimeout(() => { if (!state.value.meals.some((x) => x.photo === m.photo)) void dropPhoto(m.photo!); }, 15_000);
 }
 export function keepFood(name: string, kcal: number | undefined, prot: number | undefined, kind: Meal['kind']) {
@@ -219,13 +221,17 @@ export function importAny(text: string): string {
 
 // --- Abgleich, Health Connect, Updates ----------------------------------
 export const syncing = signal(false);
+let checked = ''; // Repo, das in dieser Sitzung als privat bestätigt ist
 export async function doSync(o: { loud?: boolean } = {}): Promise<boolean> {
-  const { repo, token } = state.value.sync;
+  const { repo, token, branch } = state.value.sync;
   if (!repo || !token || syncing.value) return false;
   syncing.value = true; clearTimeout(syncT);
   try {
-    await push({ repo, token }, state.value, nowDate());
-    const box = await fetchLetters({ repo, token });
+    const cfg = { repo, token, branch };
+    // Vor dem ersten Ablegen jedes Mal: Ist das Repo noch privat? Sonst geht nichts raus.
+    if (checked !== repo) { await check(cfg, http); checked = repo; }
+    await push(cfg, state.value, nowDate(), http);
+    const box = await fetchLetters(cfg, http);
     batch(() => {
       letters.value = [...letters.value.filter((l) => l.id.startsWith('neu-')), ...box.filter((l) => !state.value.sync.seen.includes(l.id))];
       set((s) => ({ ...s, sync: { ...s.sync, last: nowDate().toISOString(), error: undefined } }), { quiet: true });

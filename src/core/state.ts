@@ -74,8 +74,8 @@ export interface State {
   notes: Note[];
   scale: ScaleCfg;
   reminders: Reminders;
-  health: { on: boolean; last?: string };
-  sync: { repo: string; token?: string; last?: string; seen: string[]; error?: string };
+  health: { on: boolean; last?: string; ignore?: string[] }; // ignore: dort gelesen, hier gelöscht
+  sync: { repo: string; token?: string; branch?: string; last?: string; seen: string[]; error?: string };
   theme: 'auto' | 'hell' | 'dunkel';
   exported?: string;
 }

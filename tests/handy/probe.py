@@ -89,8 +89,20 @@ def main(apk):
     # Waage mit (falschen) Schlüsseln: Die Suche muss sauber laufen und sich abbrechen lassen
     k = '0123456789ABCDEF' * 2; share(code({'scale': {'cak': k, 'c1': k, 'c2': k}})); tap('^Gewicht$'); tap('^Wiegen$'); time.sleep(4); shot('26-suche'); print('Suche zeigt:', texts()[-8:]); alive()
     sh('input keyevent KEYCODE_BACK'); time.sleep(1); tap('^Heute$'); sh('cmd uimode night yes'); time.sleep(1); shot('27-ende')
+    abgleich()
     print('Widget angemeldet:', 'FastenWidget' in sh('dumpsys appwidget')); alive()
     err = [l for l in adb('logcat', '-d', '-s', 'Capacitor/Console:E', 'Capacitor:E').splitlines() if ' E ' in l]; print('Fehlerzeilen:', *err[:20], sep='\n'); print('FERTIG')
+
+def abgleich():
+    """Der ganze Weg App -> GitHub -> App, auf einem eigenen Zweig mit ausgedachten Zahlen."""
+    token, repo = os.environ.get('TOKEN'), os.environ.get('GITHUB_REPOSITORY')
+    if not token: return print('Abgleich übersprungen')
+    def go(): tap('^Mehr$'); sh('input swipe 500 1700 500 700 200'); time.sleep(1); tap('^Claude'); tap('Jetzt abgleichen')
+    # Ohne den Probezweig muss die App das öffentliche Repo ablehnen
+    share(code({'sync': {'repo': repo, 'token': token}})); go(); see('Das Repo ist öffentlich'); shot('40-oeffentlich'); sh('input keyevent KEYCODE_BACK')
+    share(code({'sync': {'repo': repo, 'token': token, 'branch': 'proben-abgleich'}})); go(); see('Zuletzt abgeglichen', 30); time.sleep(3); shot('41-abgeglichen'); sh('input keyevent KEYCODE_BACK'); time.sleep(1)
+    tap('^Heute$'); see('Von Claude'); shot('42-nachricht'); sh('input swipe 500 1700 500 1000 200'); time.sleep(1); tap('^Übernehmen$'); time.sleep(1); assert not find('Von Claude', 1), 'Nachricht bleibt liegen'
+    go(); time.sleep(8); sh('input keyevent KEYCODE_BACK'); alive(); print('ok Abgleich in beide Richtungen')
 
 def update(old):
     """Die alte App muss sich ohne Zutun auf den neuesten Stand bringen."""

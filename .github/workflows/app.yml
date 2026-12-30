@@ -74,6 +74,11 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Probezweig für den Abgleich
+        run: |
+          mkdir probe && cd probe && git init -q -b proben-abgleich && git config user.name bot && git config user.email bot@users.noreply.github.com && mkdir claude
+          echo '{"post":[{"id":"p1","at":"2026-12-30T05:00:00+01:00","text":"Probe: Abendessen eine Viertelstunde früher.","patch":{"plan":{"dinner":"17:45"}}}]}' > claude/post.json
+          git add -A && git commit -qm "Probe" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" proben-abgleich
       - name: Auf einem Android-Handy ausprobieren
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -84,6 +89,18 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Europe/Berlin
           disable-animations: true
           script: python3 tests/handy/probe.py out/panelka.apk
+        env: { TOKEN: '${{ github.token }}' }
+      - name: Ist der Stand richtig angekommen?
+        run: |
+          curl -sf -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/app/stand.json?ref=proben-abgleich" > stand.json
+          python3 - <<'P'
+          import json
+          s = json.load(open('stand.json'))['state']
+          assert s['plan']['dinner'] == '17:45', s['plan']
+          assert s['weights'][-1]['kg'] == 88 and any(n['text'] == 'Rad aufpumpen' for n in s['notes'])
+          assert 'scale' not in s and 'sync' not in s and '0123456789ABCDEF' not in json.dumps(s), 'Schlüssel gehören nicht in den Abgleich'
+          print('Stand angekommen:', len(s['weights']), 'Messungen')
+          P
       - name: Bilder ablegen
         if: always()
         run: |
@@ -93,10 +110,22 @@ jobs:
   ablegen:
     needs: handy
     runs-on: ubuntu-latest
+    outputs:
+      alt: ${{ steps.alt.outputs.da }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with: { name: panelka, path: out }
+      - name: Bisherige Version merken
+        id: alt
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir alt
+          if gh release download app -p panelka.apk -p latest.json -D alt 2>/dev/null && [ "$(jq .native alt/latest.json)" = "$(cat native-version.txt)" ]; then echo "da=ja" >> "$GITHUB_OUTPUT"; fi
+          ls -la alt
+      - if: steps.alt.outputs.da == 'ja'
+        uses: actions/upload-artifact@v6
+        with: { name: alt, path: alt, retention-days: 3 }
       - name: Als Download ablegen
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
@@ -105,3 +134,32 @@ jobs:
           gh release delete-asset app more.apk --yes 2>/dev/null || true
           gh release upload app out/panelka.apk out/web.zip --clobber
           gh release upload app out/latest.json --clobber
+
+  aktualisieren:
+    needs: ablegen
+    if: needs.ablegen.outputs.alt == 'ja'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { name: alt, path: alt }
+      - name: Beschleunigung für den Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Holt sich die alte App die neue Version selbst?
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Europe/Berlin
+          disable-animations: true
+          script: python3 tests/handy/probe.py update alt/panelka.apk
+      - name: Bilder ablegen
+        if: always()
+        run: |
+          cd shots && git init -q -b proben-update && git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add -A && git commit -qm "Bilder von ${APP_VERSION}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" proben-update
