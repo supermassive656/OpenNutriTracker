@@ -157,7 +157,7 @@ b { font-weight: 620; }
 
 /* --- Meldung --- */
 .meldung-platz { position: fixed; z-index: 20; left: 0; right: 0; bottom: calc(var(--nav) + var(--unten) + 12px); display: flex; justify-content: center; padding: 0 14px; pointer-events: none; }
-.meldung { pointer-events: auto; background: var(--tinte); color: var(--grund); border-radius: 6px; padding: 6px 8px 6px 16px; min-height: 50px; display: flex; align-items: center; gap: 12px; max-width: 452px; animation: hoch .2s; box-shadow: 0 6px 20px rgb(0 0 0 / .28); } .meldung button { min-height: 40px; padding: 0 12px; font-weight: 640; text-decoration: underline; text-underline-offset: 3px; }
+.meldung { pointer-events: auto; background: var(--tinte); color: var(--grund); border-radius: 6px; padding: 6px 8px 6px 16px; min-height: 50px; display: flex; align-items: center; gap: 12px; max-width: 452px; animation: hoch .2s; box-shadow: 0 6px 20px rgb(0 0 0 / .28); } .meldung:not(:has(button)) { padding-right: 18px; } .meldung button { min-height: 40px; padding: 0 12px; font-weight: 640; text-decoration: underline; text-underline-offset: 3px; }
 
 .gesperrt .meldung-platz { bottom: auto; top: calc(var(--oben) + 12px); }
 

@@ -283,7 +283,7 @@ export async function doUpdate(force = false) {
 
 declare const __DEMO__: boolean;
 export async function start(): Promise<void> {
-  const raw = __DEMO__ ? (await import('../../tests/ui/demo')).demo(nowDate(), { kcal: true, days: 60, startKg: 101, goalKg: 83 }) : await load();
+  const raw = __DEMO__ ? (await import('../../tests/ui/demo')).demo(nowDate(), { kcal: true, days: 60, startKg: 101, goalKg: 83, fasting: nowDate().getHours() < 12 || nowDate().getHours() > 18 }) : await load();
   batch(() => { if (raw) state.value = hydrate(raw, today.value); loaded.value = true; });
   if (__DEMO__) say('Vorschau mit ausgedachten Zahlen.');
 }

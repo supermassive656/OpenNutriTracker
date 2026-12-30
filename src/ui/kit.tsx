@@ -75,11 +75,12 @@ export function Sheet({ title, children, voll }: { title: string; children: Comp
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
-    ref.current?.focus({ preventScroll: true });
+    // Ein Feld mit eigenem Fokus (z. B. Gewicht) behält ihn.
+    if (!ref.current?.contains(before)) ref.current?.focus({ preventScroll: true });
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     addEventListener('keydown', key);
     document.documentElement.classList.add('gesperrt');
-    return () => { removeEventListener('keydown', key); document.documentElement.classList.remove('gesperrt'); before?.focus?.({ preventScroll: true }); };
+    return () => { removeEventListener('keydown', key); document.documentElement.classList.remove('gesperrt'); };
   }, []);
   // Runterziehen schließt
   const y0 = useRef<number | null>(null);

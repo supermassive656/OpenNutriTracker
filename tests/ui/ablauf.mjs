@@ -46,6 +46,9 @@ const before = await st(); await page.evaluate(() => localStorage.clear()); awai
 await at('2027-01-01T11:00:00'); await btn('Text einfügen').click(); await page.locator('textarea').fill(JSON.stringify(before)); await btn('Übernehmen').click(); s = await st();
 assert.deepEqual(s.meals, before.meals); assert.deepEqual(s.fasts, before.fasts); assert.deepEqual(s.weights, before.weights); assert.equal(s.plan.wake.now, '10:00'); ok('Sicherung vollständig zurückgeholt');
 
+// Von Hand wiegen: Das Feld hat sofort den Fokus
+await page.getByRole('navigation').getByRole('button', { name: 'Gewicht' }).click(); await btn('Von Hand').click(); await page.waitForTimeout(150); await page.keyboard.type('93,4'); await btn('Speichern').click(); s = await st(); assert.equal(s.weights.at(-1).kg, 93.4); ok('Gewicht von Hand, ohne erst ins Feld zu tippen');
+
 // Falsche Eingaben
 await page.getByRole('navigation').getByRole('button', { name: 'Mehr' }).click(); await btn('Sichern und laden').click(); await page.locator('textarea').fill('Hallo'); await btn('Übernehmen').click(); assert.match(await page.locator('.fehler').innerText(), /nichts anfangen/); const same = await st(); assert.equal(same.meals.length, s.meals.length); ok(`Unsinn wird abgelehnt: „${await page.locator('.fehler').innerText()}“`);
 await page.keyboard.press('Escape'); assert.equal(await page.locator('[role=dialog]').count(), 0);
