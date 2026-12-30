@@ -207,6 +207,19 @@ describe('Was ist dran', () => {
     expect(at(d, '20:50').key).toBe('kb');
     expect(nextStep({ ...d, training: [{ t: iso('2026-06-16', '20:40'), id: 'big3', sec: 600 }] }, new Date(iso('2026-06-16', '20:50'))).id).toBe('frei');
   });
+  it('reicht auch für Leute, die nur den Timer bedienen', () => {
+    const up = { [T]: { up: iso(T, '10:30'), out: iso(T, '11:00'), skip: ['waage'] } }, f = { start: iso('2026-06-14', '18:30'), goal: 16 };
+    const d = s({ marks: up, fasts: [f] });
+    expect(at(d, '12:05').id).toBe('essen');
+    d.fasts = [{ ...f, end: iso(T, '12:10') }];
+    expect(at(d, '12:11').id).toBe('frei');              // Timer beendet heißt gegessen
+    expect(at(d, '18:35')).toMatchObject({ id: 'fasten' });
+  });
+  it('erinnert auch ohne jeden Eintrag ans Fasten und lässt es morgens nachtragen', () => {
+    const d = s({ marks: { [T]: { up: iso(T, '10:30'), out: iso(T, '11:00'), skip: ['waage', 'abend'] } } });
+    expect(at(d, '18:40')).toMatchObject({ id: 'fasten', sub: '16 Stunden ab 18:30.' });
+    expect(at(d, '11:20')).toMatchObject({ id: 'warten', cta: 'Fasten nachtragen' });
+  });
   it('fragt nur im Kalorien-Modus, ob der Tag vollständig ist', () => {
     const f = startFast([], new Date(iso(T, '18:20')), 16), m = [meal('12:00'), meal('18:10')];
     expect(at(s({ fasts: f, meals: m, modules: { waage: true, essen: 'kcal', schlaf: true, training: false } }), '19:00').id).toBe('fertig');

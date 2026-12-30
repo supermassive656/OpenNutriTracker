@@ -46,6 +46,7 @@ function act(step: Step, which: 'cta' | 'alt') {
     case 'raus': markOut(); return;
     case 'essen': case 'snack': case 'abend': open('essen', { step: step.id }); return;
     case 'fasten': if (alt) skip('fasten'); else fastStart(); return;
+    case 'warten': open('fasten'); return;
     case 'fertig': if (alt) open('essen', {}); else closeDay(); return;
     case 'woche': open('woche'); return;
     case 'training': open('training', step.exercise?.id); return;
