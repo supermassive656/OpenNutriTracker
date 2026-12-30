@@ -3,10 +3,11 @@ import type { Exercise, Meal, Plan, State } from './state';
 import { addDays, atDay, clock, dayKey, fmtDur, fmtHm, hm, minOfDay, weekday, MIN } from './time';
 import { fastState } from './fast';
 import { wokeAt } from './sleep';
+import { weekDue } from './week';
 
 export type StepId =
   | 'nacht' | 'auf' | 'waage' | 'raus' | 'warten' | 'essen' | 'snack' | 'abend'
-  | 'fasten' | 'fertig' | 'training' | 'schirm' | 'frei';
+  | 'fasten' | 'fertig' | 'woche' | 'training' | 'schirm' | 'frei';
 
 export interface Step {
   id: StepId;
@@ -138,9 +139,12 @@ export function nextStep(s: State, now: Date): Step {
   if (s.modules.essen === 'kcal' && ate && !marks.closed && fast.on && t >= to && !skipped('fertig')) {
     return mk({ id: 'fertig', title: 'War das alles?', sub: 'Nur vollständige Tage zählen für deinen Verbrauch.', cta: 'Ja, alles', alt: 'Fehlt noch was' });
   }
-  // In der letzten Stunde geht Schlafen vor Training.
+  // In der letzten Stunde geht Schlafen vor allem anderen.
   if (s.modules.schlaf && t >= off - 60 * MIN) {
     return mk({ id: 'schirm', title: `Noch ${fmtDur((off - t) / MIN)}`, sub: `Um ${p.screensOff} ist der Bildschirm aus.`, cta: 'Wecker stellen', alt: 'Kopf leeren' });
+  }
+  if (weekDue(s, now) && !skipped('woche')) {
+    return mk({ id: 'woche', title: 'Wochenblick', sub: 'Eine Minute: Wie lief es, und was ist der eine Schritt?', cta: 'Ansehen', skip: true });
   }
   if (s.modules.training) {
     const done = new Set(s.training.filter((x) => dayKey(x.t) === day).map((x) => x.id));

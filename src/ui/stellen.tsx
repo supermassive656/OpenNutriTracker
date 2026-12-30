@@ -11,7 +11,7 @@ import { askHealth, healthThere, openHealth } from '../native/health';
 import { notifyAllowed } from '../native/notify';
 import { REPO_URL, VERSION } from '../native/updates';
 import { copyText, saveFile, shareText } from '../native/share';
-import { msg, native } from '../native/env';
+import { Geraet, msg, native } from '../native/env';
 import { http } from '../native/http';
 import { applySetup, close, doHealth, doSync, doUpdate, importAny, importFddb, nowDate, open, removeFood, say, set, setPlan, state, syncing, today, updateInfo } from '../app/store';
 import { Btn, Chips, Days, Field, Num, Platte, Row, RowSwitch, Sheet, Time } from './kit';
@@ -46,6 +46,7 @@ export function Erinnern() {
   return <Sheet title="Erinnerungen">
     {native && ok === false && <><p class="fehler">Das Handy lässt Mitteilungen dieser App noch nicht zu.</p><Btn art="licht" onClick={() => void notifyAllowed(true).then((x) => { setOk(x); if (x) set((s) => ({ ...s })); else say('Bitte in den Android-Einstellungen unter Mitteilungen erlauben.'); })}>Erlauben</Btn></>}
     <div class="liste">{REMIND.map(([k, t, sub]) => <RowSwitch key={k} title={t} sub={sub || undefined} on={r[k]} set={(v) => set((s) => ({ ...s, reminders: { ...s.reminders, [k]: v } }))} />)}</div>
+    <p class="leer">Kommt nichts an? Manche Handys bremsen Apps im Hintergrund. Dann in den Akku-Einstellungen für Panelka „nicht optimieren“ oder den Autostart erlauben.</p>
   </Sheet>;
 }
 
@@ -55,6 +56,7 @@ export function Module() {
     <div class="liste"><RowSwitch title="Gewicht" on={m.waage} set={(waage) => put({ waage })} /><RowSwitch title="Schlaf" on={m.schlaf} set={(schlaf) => put({ schlaf })} /><RowSwitch title="Training" on={m.training} set={(training) => put({ training })} /></div>
     <Field label="Essen"><Chips label="Essen" list={[['aus', 'Aus'], ['zeit', 'Nur Zeiten'], ['kcal', 'Mit Kalorien']]} value={m.essen} set={(essen) => put({ essen })} /></Field>
     <Field label="Aussehen" hint="Automatisch heißt: hell am Tag, dunkel nach Sonnenuntergang."><Chips label="Aussehen" list={[['auto', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']]} value={s.theme} set={(theme) => set((q) => ({ ...q, theme }))} /></Field>
+    {native && <Btn icon="uhr" onClick={() => void Geraet.anheften().catch((e) => say(msg(e)))}>Fasten-Uhr auf den Startbildschirm</Btn>}
     {s.foods.length > 0 && <><h3>Kacheln beim Essen</h3><div class="liste">{s.foods.map((f) => <Row key={f.id} title={f.name} sub={f.kcal ? `${int(f.kcal)} kcal` : undefined} right={<Btn art="leise" icon="muell" label={`${f.name} entfernen`} onClick={() => removeFood(f.id)} />} />)}</div></>}
   </Sheet>;
 }
@@ -137,7 +139,7 @@ export function ClaudeBlatt() {
     const cfg = { repo: repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/(\.git)?\/*$/, ''), token: key.trim() };
     setBusy(true); setErr('');
     try { await check(cfg, http); resetSyncCache(); set((q) => ({ ...q, sync: { ...q.sync, repo: cfg.repo, token: cfg.token, error: undefined } })); if (await doSync()) say('Verbunden. Der erste Stand ist abgelegt.'); }
-    catch (e) { setErr(e instanceof SyncError ? e.message : 'Keine Verbindung zu GitHub.'); } finally { setBusy(false); }
+    catch (e) { setErr(e instanceof SyncError ? e.message : `Keine Verbindung zu GitHub (${msg(e).slice(0, 120)}).`); } finally { setBusy(false); }
   };
   const share = <><h3>Ohne GitHub</h3><p>Den Stand als Text in einen Chat geben. Was Claude zurückschreibt, fügst du unter „Sichern und laden“ ein.</p><div class="reihe voll"><Btn onClick={() => void copyText(summary(s, nowDate())).then((ok) => say(ok ? 'Kopiert.' : 'Kopieren ging nicht.'))}>Kopieren</Btn><Btn onClick={() => void shareText(summary(s, nowDate()), 'An Claude schicken')}>Teilen</Btn></div></>;
   if (y.token) return <Sheet title="Claude">

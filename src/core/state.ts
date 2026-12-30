@@ -18,6 +18,7 @@ export interface Marks {
   out?: string;      // draußen gewesen
   closed?: string;   // "das war alles" beim Essen
   off?: string;      // Bildschirm aus
+  week?: string;     // Wochenblick gemacht
   skip?: string[];   // heute bewusst ausgelassene Schritte
 }
 
@@ -76,6 +77,7 @@ export interface State {
   reminders: Reminders;
   health: { on: boolean; last?: string; ignore?: string[] }; // ignore: dort gelesen, hier gelöscht
   sync: { repo: string; token?: string; branch?: string; last?: string; seen: string[]; error?: string };
+  focus?: { text: string; since: string; done?: string }; // der eine Schritt für diese Woche
   theme: 'auto' | 'hell' | 'dunkel';
   exported?: string;
 }

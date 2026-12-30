@@ -178,3 +178,5 @@ img.gross { width: 100%; max-height: 260px; object-fit: cover; border-radius: 6p
 ul.liste { list-style: none; padding: 0; } label.btn { cursor: pointer; }
 .stapel { display: flex; flex-direction: column; gap: 16px; } .uebung { display: flex; flex-direction: column; gap: 12px; border-bottom: 3px solid var(--fuge); padding-bottom: 16px; } .uebung .btn.leise { align-self: flex-start; }
 .start .ziffern { letter-spacing: -.02em; } .start main { padding: 0; } .start .platte { padding-bottom: 32px; } .start .uhr p { max-width: 11em; }
+.schritt { display: flex; align-items: center; gap: 14px; padding: 13px 20px; } .schritt .zt { flex: 1; text-align: left; display: flex; flex-direction: column; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
+.wochenwert { font-size: 21px; font-weight: 650; color: var(--tinte); }

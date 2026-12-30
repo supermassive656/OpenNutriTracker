@@ -35,7 +35,7 @@ export function tick() {
 
 // --- Oberfläche --------------------------------------------------------
 export type Tab = 'heute' | 'gewicht' | 'essen' | 'schlaf' | 'mehr';
-export type SheetName = 'wiegen' | 'hand' | 'essen' | 'fasten' | 'notiz' | 'training' | 'schlaf' | 'plan' | 'erinnern' | 'claude' | 'waage' | 'laden' | 'module' | 'wer' | 'ueber' | 'fddb' | 'health' | 'uebungen';
+export type SheetName = 'wiegen' | 'hand' | 'essen' | 'fasten' | 'notiz' | 'training' | 'schlaf' | 'plan' | 'erinnern' | 'claude' | 'waage' | 'laden' | 'module' | 'wer' | 'ueber' | 'fddb' | 'health' | 'uebungen' | 'woche';
 export interface SheetOpen { name: SheetName; arg?: unknown }
 export const tab = signal<Tab>('heute');
 export const sheet = signal<SheetOpen | null>(null);
@@ -183,6 +183,8 @@ export const markOff = () => { const n = nowDate(), day = dayKey(n); set((s) => 
 export const closeDay = (day = today.value) => setUndo((s) => ({ ...s, marks: mark(s, day, { closed: nowDate().toISOString() }) }), 'Tag vollständig.');
 export const reopenDay = (day = today.value) => set((s) => ({ ...s, marks: mark(s, day, { closed: undefined }) }));
 export const skip = (key: string) => setUndo((s) => ({ ...s, marks: mark(s, today.value, { skip: [...(s.marks[today.value]?.skip ?? []), key] }) }), 'Für heute weg.');
+export const setFocus = (text: string) => set((s) => ({ ...s, focus: text.trim() ? { text: text.trim(), since: today.value } : undefined, marks: mark(s, today.value, { week: nowDate().toISOString() }) }));
+export const toggleFocus = () => set((s) => (s.focus ? { ...s, focus: { ...s.focus, done: s.focus.done ? undefined : nowDate().toISOString() } } : s));
 export const setSleep = (x: Sleep) => set((s) => { const day = dayKey(x.wake, 180); return { ...s, sleep: [...s.sleep.filter((o) => !(o.src === 'hand' && dayKey(o.wake, 180) === day)), x].sort((a, b) => Date.parse(a.wake) - Date.parse(b.wake)) }; });
 
 // --- Merkzettel, Training, Plan ----------------------------------------
@@ -239,7 +241,7 @@ export async function doSync(o: { loud?: boolean } = {}): Promise<boolean> {
     if (o.loud) say('Abgeglichen.');
     return true;
   } catch (e) {
-    const text = e instanceof SyncError ? e.message : 'Keine Verbindung zu GitHub.';
+    const text = e instanceof SyncError ? e.message : `Keine Verbindung zu GitHub (${msg(e).slice(0, 120)}).`;
     set((s) => ({ ...s, sync: { ...s.sync, error: text } }), { quiet: true });
     if (o.loud) say(text);
     return false;

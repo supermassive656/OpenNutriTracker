@@ -35,6 +35,7 @@ export function summary(s: State, now: Date, days = 28): string {
   if (st) L.push(`Schlaf: Ø ${fmtDur(st.avg)}, ein um ${fmt18(st.bed)}, auf um ${fmt18(st.wake)} (Median, ${st.n} Nächte). Aufstehziel ${s.plan.wake.now}, später ${s.plan.wake.goal}.`);
   const steps = Object.entries(s.steps).filter(([d]) => d >= from && d < today);
   if (steps.length) L.push(`Schritte: Ø ${int(steps.reduce((a, [, n]) => a + n, 0) / steps.length)} am Tag.`);
+  if (s.focus) L.push(`Schritt der Woche: ${s.focus.text}${s.focus.done ? ' (geschafft)' : ''}.`);
   const wish = s.notes.filter((n) => n.kind === 'wunsch' && !n.done);
   if (wish.length) L.push('Wünsche an die App:\n' + wish.map((n) => `- ${n.text}`).join('\n'));
   return L.join('\n');

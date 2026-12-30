@@ -77,6 +77,14 @@ public class GeraetPlugin extends Plugin {
         });
     }
 
+    /** Android fragt nach und legt die Fasten-Uhr auf den Startbildschirm. */
+    @PluginMethod
+    public void anheften(PluginCall call) {
+        AppWidgetManager m = AppWidgetManager.getInstance(getContext());
+        if (m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new ComponentName(getContext(), FastenWidget.class), null, null)) call.resolve();
+        else call.reject("Dein Startbildschirm kann das nicht von hier aus. Lang auf eine freie Stelle dr\u00fccken, dann Widgets.");
+    }
+
     @PluginMethod
     public void widget(PluginCall call) {
         Context c = getContext();

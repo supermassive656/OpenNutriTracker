@@ -8,6 +8,7 @@ interface GeraetPlugin {
   wecker(o: { hour: number; minute: number; label: string; quiet?: boolean }): Promise<void>;
   widget(o: WidgetData): Promise<void>;
   wach(o: { an: boolean }): Promise<void>;
+  anheften(): Promise<void>;
   addListener(e: 'geteilt', f: (d: { text: string }) => void): Promise<PluginListenerHandle>;
 }
 /** Eigenes kleines Android-Plugin, siehe GeraetPlugin.java */

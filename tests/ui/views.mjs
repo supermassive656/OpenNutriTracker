@@ -38,6 +38,8 @@ export default [
   { name: 'blatt-schlaf', at: day, go: seq(tab('Schlaf'), tap('Nacht von Hand eintragen')) },
   { name: 'blatt-uebungen', at: day, go: seq(tab('Mehr'), tap('Übungen und Tage')) },
   { name: 'blatt-ueber', at: day, go: seq(tab('Mehr'), tap(/^Über die App/)) },
+  { name: 'woche-heute', at: '2027-01-03T20:10:00+01:00', patch: (s) => { s.modules.training = false; s.focus = { text: 'Jeden Tag vor 12 einmal raus', since: '2026-12-27' }; } },
+  { name: 'woche-blatt', at: '2027-01-03T20:10:00+01:00', patch: (s) => { s.modules.training = false; }, go: async (p) => { await p.locator('.jetzt').getByRole('button', { name: 'Ansehen' }).click(); } },
   { name: 'start', at: day, empty: true },
   { name: 'start-fragen', at: eve, empty: true, go: tap('Ohne Datei'), full: true },
 ];

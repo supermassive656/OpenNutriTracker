@@ -59,6 +59,13 @@ def setup():
             'fasts': [{'start': (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=9, minutes=41)).isoformat(timespec='seconds'), 'goal': 16}]}
 code = lambda o: 'panelka1:' + base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
 
+def put(name, text):
+    """Legt eine Datei unter Downloads ab, so als hätte der Browser sie geladen. Gibt ihre content-Adresse zurück."""
+    open('/tmp/' + name, 'w', encoding='utf8').write(text); adb('push', '/tmp/' + name, '/sdcard/Download/' + name)
+    sh(f'content call --method scan_file --uri content://media --arg /sdcard/Download/{name}'); time.sleep(2)
+    m = re.findall(r'_id=(\d+), _display_name=' + re.escape(name), sh('content query --uri content://media/external/downloads --projection _id:_display_name'))
+    return f'content://media/external/downloads/{m[-1]}' if m else None
+
 def prepare():
     for k in ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'): sh(f'settings put global {k} 0')
     sh('settings put system time_12_24 24'); sh('settings put secure immersive_mode_confirmations confirmed'); sh('logcat -c')
@@ -66,8 +73,12 @@ def prepare():
 def main(apk):
     prepare(); adb('install', '-r', '-g', apk, check=True, t=240); sh(f'pm revoke {PKG} android.permission.POST_NOTIFICATIONS')
     print(sh('dumpsys webviewupdate | grep -i "current webview"').strip())
+    put('Panelka-Einrichtung.json', json.dumps(setup()))
+    print('Netz:', sh('curl -sS -o /dev/null -w "%{http_code}" -m 15 https://api.github.com 2>&1').strip())
     launch(); time.sleep(3); see('Datei auswählen', 40); shot('01-start')
-    share(code(setup()))
+    tap('Datei auswählen'); time.sleep(3); shot('01b-dateiauswahl')
+    if not tap('Panelka-Einrichtung', 6, must=False):
+        tap('(?i)^(show roots|navigation.*|open navigation.*)$', 3, must=False); tap('^Downloads$', 4, must=False); time.sleep(1); shot('01c-downloads'); tap('Panelka-Einrichtung', 6)
     if find('^(Allow|Zulassen)$', 8): shot('02-mitteilungen'); tap('^(Allow|Zulassen)$')
     else: raise SystemExit('Die App fragt nicht nach Mitteilungen')
     time.sleep(2); see('Beenden'); shot('03-heute'); alive()
@@ -81,6 +92,13 @@ def main(apk):
     assert not find('Schlüssel eintippen', 1), 'Zurück schließt das Blatt nicht'
     # Text aus einer anderen App wird eine Notiz
     share('Rad aufpumpen'); see('Rad aufpumpen'); shot('23-geteilt'); tap('^Speichern$'); alive()
+    # "Öffnen mit": eine Datei aus den Downloads
+    uri = put('kachel.json', json.dumps({'foods': [{'id': 'probe', 'name': 'Probekachel', 'kcal': 321, 'prot': 12, 'kind': 'mahlzeit', 'n': 99}], 'modules': {'essen': 'kcal'}}))
+    print('Datei:', uri); sh(f'am start -W -a android.intent.action.VIEW -d {uri} -t application/json --grant-read-uri-permission -n {PKG}/.MainActivity'); time.sleep(3)
+    tap('^Essen$'); tap('^Eintragen$'); see('Probekachel'); shot('60-kacheln'); print('ok Öffnen mit')
+    # Produktsuche gegen das echte Open Food Facts (darf ausfallen, dann nur melden)
+    tap('^Etwas anderes$'); tap('^Produkt suchen$'); time.sleep(1); sh('input text skyr'); sh('input keyevent KEYCODE_ENTER'); time.sleep(9); shot('61-suche'); print('Suche:', [t for t in texts() if re.search('(?i)skyr|antwortet|gefunden', t)][:6])
+    sh('input keyevent KEYCODE_BACK'); time.sleep(1); sh('input keyevent KEYCODE_BACK'); time.sleep(1); alive()
     # Health Connect fragt nach den Rechten
     tap('^Mehr$'); sh('input swipe 500 1700 500 700 200'); time.sleep(1); tap('Uhr und FDDB'); shot('24-health'); alive()
     # Wecker
@@ -90,7 +108,10 @@ def main(apk):
     k = '0123456789ABCDEF' * 2; share(code({'scale': {'cak': k, 'c1': k, 'c2': k}})); tap('^Gewicht$'); tap('^Wiegen$'); time.sleep(4); shot('26-suche'); print('Suche zeigt:', texts()[-8:]); alive()
     sh('input keyevent KEYCODE_BACK'); time.sleep(1); tap('^Heute$'); sh('cmd uimode night yes'); time.sleep(1); shot('27-ende')
     abgleich()
-    print('Widget angemeldet:', 'FastenWidget' in sh('dumpsys appwidget')); alive()
+    # Widget: anheften und auf dem Startbildschirm ansehen
+    tap('^Mehr$'); [sh('input swipe 500 1700 500 500 150') for _ in range(3)]; time.sleep(1); tap('Bereiche und Aussehen'); tap('Fasten-Uhr auf den'); time.sleep(2); shot('50-widget-frage')
+    if tap('(?i)^(add to home screen|add automatically|add|hinzufügen.*)$', must=False): time.sleep(2)
+    sh('input keyevent KEYCODE_HOME'); time.sleep(3); shot('51-widget'); print('Widget angemeldet:', 'FastenWidget' in sh('dumpsys appwidget')); alive()
     err = [l for l in adb('logcat', '-d', '-s', 'Capacitor/Console:E', 'Capacitor:E').splitlines() if ' E ' in l]; print('Fehlerzeilen:', *err[:20], sep='\n'); print('FERTIG')
 
 def abgleich():

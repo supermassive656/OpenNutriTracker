@@ -5,6 +5,8 @@ import { sky, sunElevation } from '../src/core/sun';
 import { byName, toHit } from '../src/core/off';
 import { mergeHealth, toMeals, toSleep } from '../src/native/health';
 import { newer } from '../src/native/updates';
+import { week, weekDue } from '../src/core/week';
+import { addDays, atDay } from '../src/core/time';
 import { fillUps, nights } from '../src/core/sleep';
 import { advanceWake, nextStep } from '../src/core/plan';
 
@@ -108,5 +110,35 @@ describe('Aufstehen von der Uhr', () => {
   it('sperrt Frühaufsteher nicht aus', () => {
     expect(nextStep(base(), D('2026-12-30T06:40:00')).alt).toBe('Ich bin auf');
     expect(nextStep(base(), D('2026-12-30T08:40:00')).id).toBe('auf');
+  });
+});
+
+describe('Wochenblick', () => {
+  const full = () => {
+    const s = base(), end = '2027-01-03'; s.plan.wake.now = '10:30';
+    for (let i = 0; i < 21; i++) {
+      const d = addDays(end, -i), iso = (t: string, day = d) => atDay(day, t).toISOString();
+      s.weights.push({ t: iso('10:40'), kg: 100 + i * 0.1, src: 'waage' });
+      s.marks[d] = { up: iso(i % 7 < 5 ? '10:20' : '11:40') };
+      s.sleep.push({ bed: iso('02:00', addDays(d, -1)), wake: iso('10:10'), min: i < 7 ? 480 : 420, src: 'health' });
+      s.fasts.push({ start: iso('18:30', addDays(d, -1)), end: iso(i % 7 < 3 ? '12:00' : '09:00'), goal: 16 });
+      s.steps[d] = i < 7 ? 9000 : 7000;
+    }
+    s.fasts.reverse(); s.weights.reverse(); return s;
+  };
+  it('zählt die letzten sieben Tage und die sieben davor', () => {
+    const s = full(), a = week(s, '2027-01-03'), b = week(s, '2026-12-27');
+    for (const x of [a.kg!, b.kg!]) { expect(x).toBeLessThan(-0.55); expect(x).toBeGreaterThan(-0.8); } // am Rand leicht gedämpft
+    expect([a.sleep, b.sleep]).toEqual([480, 420]); expect([a.steps, b.steps]).toEqual([9000, 7000]);
+    expect(a.up).toEqual({ hit: 5, of: 7 }); expect(a.fast).toEqual({ hit: 3, of: 7 });
+  });
+  it('behauptet nichts ohne Messungen', () => {
+    const w = week(base(), '2027-01-03');
+    expect([w.kg, w.sleep, w.steps, w.up.of, w.fast.of]).toEqual([null, null, null, 0, 0]);
+  });
+  it('kommt sonntags ab 17 Uhr und nur einmal', () => {
+    const s = full();
+    expect(weekDue(s, D('2027-01-03T16:50:00'))).toBe(false); expect(weekDue(s, D('2027-01-03T17:10:00'))).toBe(true); expect(weekDue(s, D('2027-01-02T18:00:00'))).toBe(false);
+    s.marks['2027-01-03']!.week = 'x'; expect(weekDue(s, D('2027-01-03T17:10:00'))).toBe(false); expect(weekDue(base(), D('2027-01-03T17:10:00'))).toBe(false);
   });
 });

@@ -16,11 +16,12 @@ import { Geraet, msg, native } from '../native/env';
 import { http } from '../native/http';
 import { photoSrc, savePhoto } from '../native/storage';
 import { sharePhoto, shareText } from '../native/share';
-import { addMeal, addNote, addTraining, addWeight, close, editFast, editMeal, fastEnd, fastStart, haus, keepFood, markUp, marks, nowDate, open, removeFast, removeMeal, say, sec, set, setGoal, setSleep, state, today, trend } from '../app/store';
+import { addMeal, addNote, addTraining, addWeight, close, editFast, editMeal, fastEnd, fastStart, haus, keepFood, markUp, marks, nowDate, open, removeFast, removeMeal, say, sec, set, setFocus, setGoal, setSleep, state, today, trend } from '../app/store';
 import { Btn, Chips, Field, Icon, Num, Row, Sheet, Switch, Time } from './kit';
 import { Foto } from './essen';
 import { KINDS } from './mehr';
 import { BIG3, Figur, plan3 } from './big3';
+import { week } from '../core/week';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 const local = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${clock(d)}`;
@@ -262,5 +263,23 @@ export function SchlafBlatt({ arg }: { arg?: unknown }) {
     <div class="felder"><Time label="Eingeschlafen" value={bed} set={setBed} /><Time label="Aufgewacht" value={wake} set={setWake} /></div>
     <p class={ok ? 'leer' : 'fehler'}>{ok ? fmtDur(min) : 'Diese Zeiten passen nicht zusammen.'}</p>
     <Btn art="licht" disabled={!ok} onClick={() => { setSleep({ bed: b.toISOString(), wake: w.toISOString(), min: Math.round(min), src: 'hand' }); close(); say('Nacht eingetragen.'); }}>Speichern</Btn>
+  </Sheet>;
+}
+
+// --- Wochenblick -------------------------------------------------------
+export function Woche() {
+  const s = state.value, end = today.value, a = week(s, end), b = week(s, addDays(end, -7)), [t, setT] = useState(s.focus && !s.focus.done ? s.focus.text : '');
+  const sign = (n: number) => `${n > 0.049 ? '+' : n < -0.049 ? '−' : ''}${kg(Math.abs(n))} kg`, was = (x: string | null) => (x ? `Woche davor: ${x}` : undefined), of = (x: { hit: number; of: number }) => (x.of ? `${x.hit} von ${x.of}` : null);
+  const rows = [
+    s.modules.waage && { t: 'Gewicht im Trend', v: a.kg == null ? null : sign(a.kg), w: b.kg == null ? null : sign(b.kg) },
+    s.modules.schlaf && { t: 'Schlaf im Schnitt', v: a.sleep == null ? null : fmtDur(a.sleep), w: b.sleep == null ? null : fmtDur(b.sleep) },
+    s.modules.schlaf && { t: `Bis ${s.plan.wake.now} aufgestanden`, v: of(a.up), w: of(b.up) },
+    { t: 'Fastenziel erreicht', v: of(a.fast), w: of(b.fast) },
+    { t: 'Schritte am Tag', v: a.steps == null ? null : int(a.steps), w: b.steps == null ? null : int(b.steps) },
+  ].filter((r): r is { t: string; v: string | null; w: string | null } => !!r && (r.v != null || r.w != null));
+  return <Sheet title={`${fmtDay(addDays(end, -6)).split(' ').slice(1).join(' ')} bis ${fmtDay(end).split(' ').slice(1).join(' ')}`}>
+    {rows.length ? <div class="liste">{rows.map((r) => <Row key={r.t} title={r.t} sub={was(r.w)} value={<b class="wochenwert">{r.v ?? '–'}</b>} />)}</div> : <p class="leer">Für diese Woche gibt es noch keine Zahlen.</p>}
+    <Field label="Der eine Schritt für die nächste Woche" hint="Einer reicht. Konkret genug zum Abhaken."><textarea value={t} onInput={(e) => setT(e.currentTarget.value)} autocapitalize="sentences" style="min-height:84px" /></Field>
+    <Btn art="licht" onClick={() => { setFocus(t); close(); say(t.trim() ? 'Gemerkt. Er steht auf der ersten Seite.' : 'Erledigt.'); }}>{t.trim() ? 'Merken' : 'Ohne Schritt fertig'}</Btn>
   </Sheet>;
 }
