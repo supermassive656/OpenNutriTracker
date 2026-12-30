@@ -1,0 +1,57 @@
+// Ein ganzer Tag als neuer Nutzer, durchgeklickt im fertigen Build: node tests/ui/ablauf.mjs
+import { chromium } from '@playwright/test';
+import { preview } from 'vite';
+import assert from 'node:assert/strict';
+const server = await preview({ preview: { port: 5198 }, logLevel: 'error' });
+const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--lang=de-DE'], env: { ...process.env, LANGUAGE: 'de' } });
+const ctx = await browser.newContext({ viewport: { width: 412, height: 892 }, locale: 'de-DE', timezoneId: 'Europe/Berlin', reducedMotion: 'reduce' });
+const page = await ctx.newPage(), errors = [];
+page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+const at = async (t) => { await page.waitForTimeout(450); await page.goto(`http://localhost:5198/?t=${encodeURIComponent(t + '+01:00')}`); await page.waitForSelector('nav, .start'); };
+const st = async () => { await page.waitForTimeout(420); return page.evaluate(() => ['stand-a.json', 'stand-b.json'].map((k) => JSON.parse(localStorage.getItem(k) ?? 'null')).filter(Boolean).sort((a, b) => b.n - a.n)[0]?.state); };
+const btn = (n) => page.getByRole('button', { name: n }).first(), step = () => page.locator('.jetzt h2').innerText();
+const setup = { profile: { height: 180, birthYear: 1985, male: true, startKg: 95, startDay: '2026-10-01', goalKg: 80, restart: true }, plan: { eatFrom: '12:00', eatTo: '18:30', dinner: '18:00', screensOff: '00:15', wake: { now: '10:30', goal: '07:30', step: 30, need: 3, since: '2026-12-30', from: '10:30' } }, weights: [{ t: '2026-10-01T08:00:00+02:00', kg: 95, src: 'import' }] };
+let n = 0; const ok = (m) => console.log(`${++n}. ${m}`);
+
+await at('2026-12-30T10:20:00');
+await btn('Text einfügen').click(); await page.locator('textarea').fill('Hier ist deine Einrichtung:\n```json\n' + JSON.stringify(setup) + '\n```\nViel Erfolg'); await btn('Übernehmen').click();
+assert.equal(await step(), 'Aufstehen'); ok('Einrichtung aus eingefügtem Text');
+await btn('Ich bin auf').click(); assert.equal(await step(), 'Auf die Waage'); ok('Aufgestanden');
+await btn('Wiegen').click(); await btn('Fertig').waitFor({ timeout: 15000 }); await btn('Fertig').click();
+let s = await st(); assert.equal(s.weights.length, 2); assert.equal(s.profile.restart, false); assert.equal(s.profile.startKg, s.weights[1].kg); assert.equal(s.profile.startDay, '2026-12-30'); ok(`Gewogen: ${s.weights[1].kg} kg, das ist der neue Start`);
+assert.equal(await step(), 'Raus ans Licht'); await btn('Los').click(); s = await st(); assert.ok(s.marks['2026-12-30'].out); ok(`Danach: ${await step()}`);
+
+await at('2026-12-30T12:20:00'); assert.equal(await step(), 'Mittagessen'); await page.locator('.jetzt').getByRole('button', { name: 'Eintragen' }).click(); await btn(/^Teller warm/).click();
+s = await st(); assert.equal(s.meals.length, 1); assert.equal(s.meals[0].kcal, undefined); ok('Mittagessen mit einem Tipp, ohne Kalorien');
+await at('2026-12-30T15:30:00'); assert.equal(await step(), 'Snack'); await btn('Heute nicht').click(); assert.notEqual(await step(), 'Snack'); await btn('Zurück').click(); assert.equal(await step(), 'Snack'); ok('„Heute nicht“ und zurückgenommen');
+await at('2026-12-30T18:10:00'); assert.equal(await step(), 'Abendessen'); await page.locator('.jetzt').getByRole('button', { name: 'Eintragen' }).click(); await btn(/^Brot belegt/).click();
+assert.equal(await step(), 'Fasten starten'); await page.locator('.jetzt').getByRole('button', { name: 'Start', exact: true }).click(); s = await st(); assert.equal(s.fasts.length, 1); assert.equal(s.fasts[0].start, s.meals[1].t); ok('Fasten läuft ab der letzten Mahlzeit');
+await at('2026-12-30T18:40:00'); await page.getByRole('navigation').getByRole('button', { name: 'Essen' }).click(); await btn('Eintragen').click(); await btn(/^Kleine Süß/).click(); s = await st(); assert.equal(s.fasts.length, 1); assert.equal(s.fasts[0].start, s.meals[2].t); ok('Nachtisch innerhalb einer Stunde: Beginn rückt nach');
+await at('2026-12-30T23:50:00'); assert.match(await step(), /^Noch 25 Min/); await btn('Kopf leeren').click(); await page.locator('textarea').fill('Steuer nicht vergessen'); await btn('Speichern').click(); s = await st(); assert.equal(s.notes[0].text, 'Steuer nicht vergessen'); ok('Kopf geleert');
+await at('2026-12-31T00:20:00'); assert.equal(await step(), 'Bildschirm aus.'); assert.equal(await page.locator('.fenster').count(), 0); await btn('Wecker stellen').click(); s = await st(); assert.ok(s.marks['2026-12-30'].off); ok('Nacht: nur noch ein Knopf');
+await at('2026-12-31T10:28:00'); assert.equal(await step(), 'Aufstehen'); await btn('Ich bin auf').click(); s = await st(); assert.equal(s.sleep.length, 1); assert.ok(Math.abs(s.sleep[0].min - 593) < 3, String(s.sleep[0].min)); ok(`Schlaf aus zwei Tipps: ${s.sleep[0].min} Minuten`);
+await at('2026-12-31T12:30:00'); await btn('Beenden').click(); await btn('Jetzt beenden').click(); s = await st(); assert.ok(s.fasts[0].end); assert.ok(Math.abs((Date.parse(s.fasts[0].end) - Date.parse(s.fasts[0].start)) / 36e5 - 17.83) < 0.05); ok('Fasten beendet nach 17 h 50');
+
+// Drei gute Morgen: Das Ziel rückt vor
+await at('2027-01-01T10:15:00'); await btn('Ich bin auf').click(); s = await st(); assert.equal(s.plan.wake.now, '10:00'); assert.equal(s.plan.wake.since, '2027-01-02'); ok('Dritter Morgen in Folge: Ab morgen gilt 10:00');
+
+// FDDB-Datei
+await page.getByRole('navigation').getByRole('button', { name: 'Essen' }).click(); await btn(/^Aus FDDB/).click();
+const csv = 'datum_tag_monat_jahr_stunde_minute;bezeichnung;fett_g;kh_g;protein_g;kj;kj_aktivitaeten\n"30.12.2026 12:15";"450 g Grüner Bohneneintopf";12,1;40;22,5;1.850,5;0\n"30.12.2026 19:00";"Käsebrot";9;30;14;1400;0\n"30.12.2026 17:00";"Radfahren";0;0;0;0;900\n';
+await page.locator('input[type=file]').setInputFiles({ name: 'fddb.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'latin1') });
+s = await st(); assert.equal(s.modules.essen, 'kcal'); const f = s.meals.filter((m) => m.kcal); assert.equal(f.length, 2); assert.equal(f[0].kcal, 442); assert.equal(f[0].name, '450 g Grüner Bohneneintopf'); ok('FDDB-Tagebuch eingelesen, Umlaute stimmen');
+
+// Sicherung und Rückweg
+const before = await st(); await page.evaluate(() => localStorage.clear()); await page.goto('about:blank');
+await at('2027-01-01T11:00:00'); await btn('Text einfügen').click(); await page.locator('textarea').fill(JSON.stringify(before)); await btn('Übernehmen').click(); s = await st();
+assert.deepEqual(s.meals, before.meals); assert.deepEqual(s.fasts, before.fasts); assert.deepEqual(s.weights, before.weights); assert.equal(s.plan.wake.now, '10:00'); ok('Sicherung vollständig zurückgeholt');
+
+// Falsche Eingaben
+await page.getByRole('navigation').getByRole('button', { name: 'Mehr' }).click(); await btn('Sichern und laden').click(); await page.locator('textarea').fill('Hallo'); await btn('Übernehmen').click(); assert.match(await page.locator('.fehler').innerText(), /nichts anfangen/); const same = await st(); assert.equal(same.meals.length, s.meals.length); ok(`Unsinn wird abgelehnt: „${await page.locator('.fehler').innerText()}“`);
+await page.keyboard.press('Escape'); assert.equal(await page.locator('[role=dialog]').count(), 0);
+
+// Kleine und breite Bildschirme, große Schrift
+for (const [w, h] of [[360, 640], [430, 932], [820, 1180]]) { await page.setViewportSize({ width: w, height: h }); for (const t of ['Heute', 'Gewicht', 'Essen', 'Schlaf', 'Mehr']) { await page.getByRole('navigation').getByRole('button', { name: t }).click(); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${t} läuft bei ${w} über`); } }
+ok('Nichts läuft seitlich über, von 360 bis 820 Pixel');
+assert.deepEqual(errors, []); ok('Keine Fehler in der Konsole');
+await browser.close(); await server.close(); process.exit(0);

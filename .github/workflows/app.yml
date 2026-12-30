@@ -3,8 +3,7 @@ name: App bauen
 on:
   push:
     branches: [panelka]
-    paths-ignore: ['**.md']
-  workflow_dispatch:
+    paths-ignore: ['README.md']
 
 permissions:
   contents: write
@@ -13,12 +12,13 @@ concurrency:
   group: app-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  APP_VERSION: 1.0.${{ github.run_number }}
+
 jobs:
-  app:
+  bauen:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      APP_VERSION: 1.0.${{ github.run_number }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Versionsnummer
@@ -32,18 +32,26 @@ jobs:
         run: npm test
       - name: Oberfläche bauen
         run: npm run build
+      - name: Einen Tag durchklicken
+        run: node tests/ui/ablauf.mjs
       - run: npx cap sync android
       - uses: gradle/actions/setup-gradle@v5
       - name: App-Datei bauen
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleRelease --stacktrace
+      - name: Rechte prüfen
+        run: |
+          TOOL=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "$TOOL/aapt2" dump badging android/app/build/outputs/apk/release/app-release.apk | grep -E "^(package|uses-permission|sdkVersion|targetSdkVersion|application-label:)" | sort -u | tee rechte.txt
+          grep -oE "^uses-permission[^ ]*: name='[^']+'" rechte.txt | sed -E "s/.*name='([^']+)'/\1/" | sort -u > ist.txt
+          sort -u android/rechte.txt > soll.txt
+          diff soll.txt ist.txt || { echo "::error::Die App verlangt andere Rechte als vereinbart, siehe android/rechte.txt"; exit 1; }
       - name: Dateien bereitlegen
         run: |
           mkdir -p out
           cp android/app/build/outputs/apk/release/app-release.apk out/panelka.apk
           (cd dist && zip -qr ../out/web.zip .)
-          SUM=$(sha256sum out/web.zip | cut -d' ' -f1)
-          NATIVE=$(cat native-version.txt)
+          SUM=$(sha256sum out/web.zip | cut -d' ' -f1) NATIVE=$(cat native-version.txt)
           node -e '
             const [sum, native] = process.argv.slice(1);
             const base = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/app`;
@@ -52,10 +60,48 @@ jobs:
           ' "$SUM" "$NATIVE" > out/latest.json
           cat out/latest.json; ls -la out
       - uses: actions/upload-artifact@v6
-        with: { name: panelka-app, path: out, retention-days: 14 }
+        with: { name: panelka, path: out, retention-days: 14 }
+
+  handy:
+    needs: bauen
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { name: panelka, path: out }
+      - name: Beschleunigung für den Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Auf einem Android-Handy ausprobieren
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Europe/Berlin
+          disable-animations: true
+          script: python3 tests/handy/probe.py out/panelka.apk
+      - name: Bilder ablegen
+        if: always()
+        run: |
+          cd shots && git init -q -b proben && git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add -A && git commit -qm "Bilder von ${APP_VERSION}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" proben
+
+  ablegen:
+    needs: handy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with: { name: panelka, path: out }
       - name: Als Download ablegen
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           gh release view app >/dev/null 2>&1 || gh release create app --prerelease --target "$GITHUB_SHA" --title "Panelka" --notes "Neuester Stand der App."
           gh release edit app --prerelease --title "Panelka ${APP_VERSION}" --notes-file NEU.md
-          gh release upload app out/panelka.apk out/web.zip out/latest.json --clobber
+          gh release delete-asset app more.apk --yes 2>/dev/null || true
+          gh release upload app out/panelka.apk out/web.zip --clobber
+          gh release upload app out/latest.json --clobber

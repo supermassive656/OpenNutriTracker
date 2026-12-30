@@ -204,8 +204,13 @@ export function importFddb(text: string): string {
   set((s) => ({ ...s, meals, modules: { ...s.modules, essen: 'kcal' } }));
   return added ? `${added} Einträge aus ${r.days} ${r.days === 1 ? 'Tag' : 'Tagen'} übernommen.` : 'Alles davon war schon da.';
 }
-/** Eine Datei, die von außen geöffnet wurde: Einrichtung oder FDDB-Export? */
-export const importAny = (text: string) => (/^\s*[{`]|panelka1:|```json/.test(text.replace(/^\uFEFF/, '')) ? applySetup(text) : importFddb(text));
+/** Text oder Datei von außen: Einrichtung, Sicherung, Claudes Antwort oder FDDB-Export? */
+export function importAny(text: string): string {
+  const t = text.replace(/^\uFEFF/, '');
+  if (/^\s*[{`]|panelka1:|```json/.test(t)) return applySetup(t);
+  if (/^"?datum/i.test(t.trim()) || t.split('\n', 1)[0]!.split(';').length > 3) return importFddb(t);
+  throw new Error('Damit kann die App nichts anfangen. Es muss eine Einrichtung, eine Sicherung, Claudes Antwort oder ein FDDB-Tagebuch sein.');
+}
 
 // --- Abgleich, Health Connect, Updates ----------------------------------
 export const syncing = signal(false);

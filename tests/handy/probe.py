@@ -1,0 +1,105 @@
+"""Installiert die fertige App auf einem Android-Emulator und bedient sie wie ein Mensch.
+
+Aufruf: python3 tests/handy/probe.py <apk> [alt.apk]
+Mit zweiter Datei wird geprüft, ob die ältere Version sich selbst auf den Stand im Release bringt.
+Bilder landen in shots/.
+"""
+import base64, datetime as dt, json, os, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+PKG = 'app.panelka.haus'
+os.makedirs('shots', exist_ok=True)
+
+def adb(*a, out=True, check=False, t=60):
+    r = subprocess.run(['adb', *a], capture_output=True, timeout=t)
+    if check and r.returncode: raise SystemExit(f'adb {a}: {r.stderr.decode()}')
+    return r.stdout.decode('utf8', 'replace') if out else r.stdout
+def sh(cmd, **k): return adb('shell', cmd, **k)
+def shot(name): open(f'shots/{name}.png', 'wb').write(adb('exec-out', 'screencap', '-p', out=False)); print('Bild', name, flush=True)
+
+def nodes():
+    for _ in range(4):
+        sh('uiautomator dump /sdcard/u.xml >/dev/null 2>&1'); x = adb('exec-out', 'cat', '/sdcard/u.xml')
+        try: return [n.attrib for n in ET.fromstring(x[x.index('<?xml'):]).iter('node')]
+        except Exception: time.sleep(1)
+    return []
+def texts(): return [n.get('text') or n.get('content-desc') for n in nodes() if n.get('text') or n.get('content-desc')]
+def find(pat, wait=12):
+    end = time.time() + wait
+    while True:
+        for n in nodes():
+            if re.search(pat, n.get('text', '')) or re.search(pat, n.get('content-desc', '')):
+                x1, y1, x2, y2 = map(int, re.findall(r'\d+', n['bounds']))
+                if x2 > x1 and y2 > y1: return (x1 + x2) // 2, (y1 + y2) // 2
+        if time.time() > end: return None
+        time.sleep(0.7)
+def tap(pat, wait=12, must=True):
+    p = find(pat, wait)
+    if not p:
+        shot('fehlt-' + re.sub(r'\W+', '', pat)[:20]); print('Sichtbar:', texts()[:60])
+        if must: raise SystemExit(f'Nicht gefunden: {pat}')
+        return False
+    sh(f'input tap {p[0]} {p[1]}'); time.sleep(1.2); return True
+def see(pat, wait=12):
+    if not find(pat, wait): shot('fehlt-' + re.sub(r'\W+', '', pat)[:20]); print('Sichtbar:', texts()[:60]); raise SystemExit(f'Nicht zu sehen: {pat}')
+    print('ok', pat, flush=True)
+def alive():
+    crash = adb('logcat', '-d', '-b', 'crash')
+    if PKG in crash: print(crash[-4000:]); raise SystemExit('Abgestürzt')
+def launch(): sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(4)
+def quit_(): sh('input keyevent KEYCODE_HOME'); time.sleep(2); sh(f'am force-stop {PKG}')
+def share(text): sh(f"am start -W -a android.intent.action.SEND -t text/plain -n {PKG}/.MainActivity --es android.intent.extra.TEXT '{text}'"); time.sleep(3)
+
+today = dt.date.today()
+def setup():
+    iso = lambda d, h, m=0: (dt.datetime(d.year, d.month, d.day, h, m)).isoformat() + 'Z'
+    w = [{'t': iso(today - dt.timedelta(days=30 - i), 6), 'kg': round(93 - i * .09 + (.4 if i % 3 else -.3), 1), 'src': 'import'} for i in range(0, 30, 2)]
+    return {'profile': {'height': 180, 'birthYear': 1985, 'male': True, 'startKg': 95, 'startDay': str(today - dt.timedelta(days=40)), 'goalKg': 80},
+            'plan': {'wake': {'now': '06:00', 'goal': '06:00', 'since': str(today), 'from': '06:00'}, 'screensOff': '04:30'}, 'weights': w,
+            'fasts': [{'start': (dt.datetime.utcnow() - dt.timedelta(hours=9, minutes=41)).isoformat(timespec='seconds') + 'Z', 'goal': 16}]}
+code = lambda o: 'panelka1:' + base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
+
+def prepare():
+    for k in ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'): sh(f'settings put global {k} 0')
+    sh('settings put system time_12_24 24'); sh('settings put secure immersive_mode_confirmations confirmed'); sh('logcat -c')
+
+def main(apk):
+    prepare(); adb('install', '-r', '-g', apk, check=True, t=240); sh(f'pm revoke {PKG} android.permission.POST_NOTIFICATIONS')
+    print(sh('dumpsys webviewupdate | grep -i "current webview"').strip())
+    launch(); time.sleep(3); see('Datei auswählen', 40); shot('01-start')
+    share(code(setup()))
+    if find('^(Allow|Zulassen)$', 8): shot('02-mitteilungen'); tap('^(Allow|Zulassen)$')
+    time.sleep(1); see('Beenden'); shot('03-heute'); alive()
+    n = sh(f'dumpsys alarm | grep -c "{PKG}"').strip(); print('Geplante Erinnerungen im System (Zeilen):', n); assert int(n or 0) > 0
+    for i, t in enumerate(['Gewicht', 'Essen', 'Schlaf', 'Mehr']): tap(f'^{t}$'); shot(f'1{i}-{t.lower()}')
+    # Von Hand wiegen, dann hart beenden: Der Wert muss danach noch da sein.
+    tap('^Gewicht$'); tap('^Von Hand$'); sh('input text 88'); time.sleep(.5); shot('20-hand'); tap('^Speichern$'); time.sleep(1.5); shot('21-gewogen')
+    quit_(); launch(); see('Beenden'); tap('^Gewicht$'); see('gewogen: 88,0'); print('ok Daten überleben das Beenden')
+    # Waage ohne Schlüssel
+    tap('^Wiegen$'); see('Schlüssel'); shot('22-waage'); sh('input keyevent KEYCODE_BACK'); time.sleep(1)
+    assert not find('Schlüssel eintippen', 1), 'Zurück schließt das Blatt nicht'
+    # Text aus einer anderen App wird eine Notiz
+    share('Rad aufpumpen'); see('Rad aufpumpen'); shot('23-geteilt'); tap('^Speichern$'); alive()
+    # Health Connect fragt nach den Rechten
+    tap('^Mehr$'); sh('input swipe 500 1700 500 700 200'); time.sleep(1); tap('Uhr und FDDB'); shot('24-health'); alive()
+    # Wecker
+    tap('Schließen', must=False); tap('^Schlaf$'); tap('^Wecker stellen$'); time.sleep(3); shot('25-wecker'); print('Wecker:', [l.strip() for l in sh('dumpsys alarm | grep -iE "deskclock|ALARM_CLOCK|alarmclock"').splitlines()][:4]); alive()
+    sh('input keyevent KEYCODE_HOME'); launch()
+    # Waage mit (falschen) Schlüsseln: Die Suche muss sauber laufen und sich abbrechen lassen
+    k = '0123456789ABCDEF' * 2; share(code({'scale': {'cak': k, 'c1': k, 'c2': k}})); tap('^Gewicht$'); tap('^Wiegen$'); time.sleep(4); shot('26-suche'); print('Suche zeigt:', texts()[-8:]); alive()
+    sh('input keyevent KEYCODE_BACK'); time.sleep(1); tap('^Heute$'); sh('cmd uimode night yes'); time.sleep(1); shot('27-ende')
+    print('Widget angemeldet:', 'FastenWidget' in sh('dumpsys appwidget')); alive()
+    err = [l for l in adb('logcat', '-d', '-s', 'Capacitor/Console:E', 'Capacitor:E').splitlines() if ' E ' in l]; print('Fehlerzeilen:', *err[:20], sep='\n'); print('FERTIG')
+
+def update(old):
+    """Die alte App muss sich ohne Zutun auf den neuesten Stand bringen."""
+    prepare(); adb('install', '-r', '-g', old, check=True, t=240); launch(); time.sleep(4); share(code(setup())); see('Beenden', 30); time.sleep(25)
+    before = version(); sh('input keyevent KEYCODE_HOME'); time.sleep(6); launch(); time.sleep(5); see('Beenden', 30); after = version()
+    print('Version vorher', before, 'nachher', after); shot('31-nach-update'); alive()
+    want = os.environ.get('APP_VERSION'); assert not want or want in after, f'Erwartet {want}'
+    print('UPDATE OK')
+def version():
+    tap('^Mehr$'); [sh('input swipe 500 1700 500 500 150') for _ in range(4)]; time.sleep(1); tap('Über die App'); v = next((t for t in texts() if t and re.search(r'Version \S+', t)), ' '.join(t for t in texts() if t)[:200]); shot('30-version-' + str(int(time.time()) % 1000)); sh('input keyevent KEYCODE_BACK'); time.sleep(1); tap('^Heute$'); return v
+
+if sys.argv[1] == 'update': update(sys.argv[2])
+else: main(sys.argv[1])
