@@ -14,6 +14,9 @@ interface GeraetPlugin {
 /** Eigenes kleines Android-Plugin, siehe GeraetPlugin.java */
 export const Geraet = registerPlugin<GeraetPlugin>('Geraet');
 
+/** Hält den Bildschirm an, solange eine Messung oder ein Training läuft. Geht er aus, stoppt Android die Suche. */
+export const keepOn = (an: boolean) => { if (native) void Geraet.wach({ an }).catch(() => undefined); };
+
 export async function setAlarm(time: string, label: string): Promise<void> {
   const [hour, minute] = time.split(':').map(Number);
   if (!native) return;

@@ -1,1 +1,1 @@
-Der Fasten-Timer funktioniert jetzt auch ganz ohne Essenseinträge. Einen vergessenen Start kannst du morgens nachtragen.
+Der Bildschirm bleibt beim Wiegen an, und die Waage wird auch nach einem Batteriewechsel wiedergefunden. Unter Erinnerungen steht jetzt, was auf Honor-Handys einzustellen ist.

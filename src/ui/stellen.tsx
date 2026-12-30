@@ -46,7 +46,7 @@ export function Erinnern() {
   return <Sheet title="Erinnerungen">
     {native && ok === false && <><p class="fehler">Das Handy lässt Mitteilungen dieser App noch nicht zu.</p><Btn art="licht" onClick={() => void notifyAllowed(true).then((x) => { setOk(x); if (x) set((s) => ({ ...s })); else say('Bitte in den Android-Einstellungen unter Mitteilungen erlauben.'); })}>Erlauben</Btn></>}
     <div class="liste">{REMIND.map(([k, t, sub]) => <RowSwitch key={k} title={t} sub={sub || undefined} on={r[k]} set={(v) => set((s) => ({ ...s, reminders: { ...s.reminders, [k]: v } }))} />)}</div>
-    <p class="leer">Kommt nichts an? Manche Handys bremsen Apps im Hintergrund. Dann in den Akku-Einstellungen für Panelka „nicht optimieren“ oder den Autostart erlauben.</p>
+    <p class="leer">Kommt nichts an? Manche Handys bremsen Apps im Hintergrund. Bei Honor und Huawei: in den Einstellungen nach „App-Start“ suchen, den Schalter bei Panelka ausschalten, dann Autostart und „Im Hintergrund ausführen“ erlauben. Bei anderen: in den Akku-Einstellungen „nicht optimieren“.</p>
   </Sheet>;
 }
 

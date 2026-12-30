@@ -12,7 +12,7 @@ import type { LivePhase } from '../scale/ble';
 import { weigh } from '../scale/ble';
 import { ScaleError, Weighing } from '../scale/session';
 import { SimScale } from '../scale/sim';
-import { Geraet, msg, native } from '../native/env';
+import { keepOn, msg, native } from '../native/env';
 import { http } from '../native/http';
 import { photoSrc, savePhoto } from '../native/storage';
 import { copyText, sharePhoto, shareText } from '../native/share';
@@ -88,7 +88,7 @@ export function Wiegen() {
   };
   const run = async () => {
     ac.current?.abort(); const c = (ac.current = new AbortController());
-    setErr(''); setDone(null); setLive(null); setPh('suchen');
+    setErr(''); setDone(null); setLive(null); setPh('suchen'); keepOn(true);
     const t0 = Date.now(), lines: string[] = [], log = (l: string) => { if (lines.length < 220) lines.push(`${((Date.now() - t0) / 1000).toFixed(1)} ${l}`); };
     const keep = (ok: boolean) => { if (lines.length) set((x) => ({ ...x, diag: { at: nowDate().toISOString(), ok, lines } }), { quiet: true }); };
     try {
@@ -102,6 +102,7 @@ export function Wiegen() {
       const last = trend.value?.kg;
       if (last && Math.abs(reading.kg - last) > 7) setAsk(reading); else take(reading);
     } catch (e) { const m = e instanceof ScaleError ? e.message : msg(e); log(m); keep(false); if (!c.signal.aborted) setErr(m); }
+    finally { if (ac.current === c) keepOn(false); }
   };
   useEffect(() => { if (ready) void run(); return () => ac.current?.abort(); }, []);
 
@@ -234,9 +235,9 @@ function Lauf({ e }: { e: Exercise }) {
   const total = seq.reduce((a, x) => a + x.sec, 0), [t, setT] = useState(0), [run, setRun] = useState(false), t0 = useRef(0), acc = useRef(0);
   useEffect(() => {
     if (!run) return;
-    t0.current = Date.now(); if (native) void Geraet.wach({ an: true }).catch(() => undefined);
+    t0.current = Date.now(); keepOn(true);
     const i = setInterval(() => setT(Math.min(total, acc.current + (Date.now() - t0.current) / 1000)), 100);
-    return () => { clearInterval(i); acc.current += (Date.now() - t0.current) / 1000; if (native) void Geraet.wach({ an: false }).catch(() => undefined); };
+    return () => { clearInterval(i); acc.current += (Date.now() - t0.current) / 1000; keepOn(false); };
   }, [run]);
   let k = 0, left = t; while (k < seq.length - 1 && left >= seq[k]!.sec) left -= seq[k++]!.sec;
   const cur = seq[k]!, over = t >= total, next = seq.slice(k + 1).find((x) => !x.rest);
