@@ -1,0 +1,129 @@
+import { useEffect } from 'preact/hooks';
+import { fastState } from '../core/fast';
+import { fixedPoints, nextStep } from '../core/plan';
+import type { Step } from '../core/plan';
+import { sky } from '../core/sun';
+import { MIN, WD_LONG, addDays, atDay, clock, dayKey, fmtDate, fmtDur, int, kg, weekday } from '../core/time';
+import { nights } from '../core/sleep';
+import { trendAt } from '../core/trend';
+import { estimateBurn, intakeByDay, targetFor } from '../core/burn';
+import { setAlarm, msg } from '../native/env';
+import { closeDay, doUpdate, fastEnd, fastStart, flash, haus, letterDone, letters, markOff, markOut, markUp, now, open, points, sec, skip, say, state, tab, today, trend, updateInfo } from '../app/store';
+import { Btn, Platte } from './kit';
+import { Szene } from './scene';
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** Nur diese Ziffern laufen jede Sekunde, der Rest der Seite ruht. */
+function Uhr() {
+  const s = state.value, t = sec.value, f = fastState(s, t);
+  let ms: number, sub: string, vor = '';
+  if (f.on) { ms = t.getTime() - f.start.getTime(); sub = f.done ? `${f.goalMin / 60} Stunden voll seit ${clock(f.goalAt)}` : `gefastet, ${f.goalMin / 60} Stunden um ${clock(f.goalAt)}`; }
+  else if (t < f.from) { ms = f.from.getTime() - t.getTime(); sub = `bis Essen ab ${clock(f.from)}`; }
+  else if (!f.late) { ms = f.until.getTime() - t.getTime(); sub = `bis Küche zu um ${clock(f.until)}`; }
+  else { ms = t.getTime() - f.until.getTime(); vor = '+'; sub = `seit Küche zu um ${clock(f.until)}`; }
+  const x = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60);
+  return <>
+    <div class="ziffern" role="timer" aria-label={`${h} Stunden ${m} Minuten ${sub}`} onClick={() => open('fasten')}>{vor}{h}:{two(m)}<i>{two(x % 60)}</i></div>
+    <p>{sub}</p>
+    <Btn klein icon="uhr" onClick={() => open('fasten', f.on ? 'ende' : 'start')}>{f.on ? 'Beenden' : 'Fasten starten'}</Btn>
+  </>;
+}
+
+export async function wecker(label = 'Aufstehen') {
+  const t = now.value, s = state.value, day = dayKey(t), up = s.marks[day]?.up;
+  const at = up || t > atDay(day, s.plan.wake.now) ? atDay(addDays(day, 1), s.plan.wake.now) : atDay(day, s.plan.wake.now);
+  try { await setAlarm(clock(at), label); say(`Wecker auf ${clock(at)} gestellt.`); } catch (e) { say(msg(e)); }
+}
+
+function act(step: Step, which: 'cta' | 'alt') {
+  const alt = which === 'alt';
+  switch (step.id) {
+    case 'nacht': if (alt) open('notiz', 'notiz'); else { markOff(); void wecker(); } return;
+    case 'schirm': if (alt) open('notiz', 'notiz'); else void wecker(); return;
+    case 'auf': markUp(); return;
+    case 'waage': open('wiegen'); return;
+    case 'raus': markOut(); return;
+    case 'essen': case 'snack': case 'abend': open('essen', { step: step.id }); return;
+    case 'fasten': if (alt) skip('fasten'); else fastStart(); return;
+    case 'fertig': if (alt) open('essen', {}); else closeDay(); return;
+    case 'training': open('training', step.exercise?.id); return;
+  }
+}
+
+function Jetzt({ step }: { step: Step }) {
+  const plain = !step.cta && !step.alt;
+  return <section class={`platte jetzt${plain ? ' nur-text' : ''}`} aria-label="Jetzt dran">
+    <h2>{step.title}</h2><p>{step.sub}</p>
+    {!plain && <div class="reihe">
+      {step.cta && <Btn art="licht" onClick={() => act(step, 'cta')}>{step.cta}</Btn>}
+      {step.alt && <Btn onClick={() => act(step, 'alt')}>{step.alt}</Btn>}
+      {step.skip && <Btn art="leise" onClick={() => skip(step.key)}>Heute nicht</Btn>}
+    </div>}
+  </section>;
+}
+
+/** Der Tag als Band: links Aufstehen, rechts Bildschirm aus, hell das Essensfenster. */
+function Band() {
+  const s = state.value, day = today.value, pts = fixedPoints(s, day), t = now.value.getTime();
+  if (pts.length < 2) return null;
+  const a = pts[0]!.at.getTime(), z = pts[pts.length - 1]!.at.getTime(), x = (d: number) => 20 + 372 * Math.max(0, Math.min(1, (d - a) / (z - a)));
+  const e1 = x(atDay(day, s.plan.eatFrom).getTime()), e2 = x(atDay(day, s.plan.eatTo).getTime());
+  let next = pts.filter((p) => p.at.getTime() > t).slice(0, 3);
+  if (next.reduce((n, p) => n + p.what.length + 6, 0) > 41) next = next.slice(0, 2); // sonst bricht die Zeile um
+  return <Platte klasse="band">
+    <svg class="diagramm" viewBox="0 0 412 40" aria-hidden="true">
+      <rect x="20" y="12" width="372" height="12" rx="3" fill="var(--platte2)" />
+      <rect x={e1} y="12" width={e2 - e1} height="12" fill="var(--licht)" opacity=".85" />
+      {pts.map((p, i) => <path key={i} d={`M${x(p.at.getTime())} 12v12`} stroke="var(--platte)" stroke-width="2.5" />)}
+      {t > a && <rect x="20" y="12" width={Math.max(0, x(t) - 20)} height="12" fill="var(--platte)" opacity=".62" />}
+      {t >= a && t <= z && <rect x={x(t) - 5} y="7" width="10" height="22" rx="2.5" fill="var(--licht)" stroke="var(--platte)" stroke-width="2" />}
+    </svg>
+    {next.length > 0 ? <div class="danach">{next.map((p) => <span key={p.what}><b class="zahl">{clock(p.at)}</b> {p.what}</span>)}</div> : <p class="leer">Für heute ist alles durch.</p>}
+  </Platte>;
+}
+
+function Fenster() {
+  const s = state.value, day = today.value, tr = trend.value, pts = points.value;
+  const cells: { v: string; l: string; go: () => void }[] = [];
+  if (s.modules.waage) {
+    const old = pts.length ? trendAt(addDays(day, -7), pts) : null, d = tr && old && pts[0]!.day <= addDays(day, -6) ? tr.kg - old.kg : null;
+    cells.push({ v: tr ? `${kg(tr.kg)} kg` : '–', l: d == null ? 'Gewicht' : `${d > 0 ? '+' : d < 0 ? '−' : ''}${kg(Math.abs(d))} in 7 Tagen`, go: () => { tab.value = 'gewicht'; } });
+  }
+  if (s.modules.essen === 'kcal') {
+    const k = intakeByDay(s.meals).get(day) ?? 0, ziel = s.plan.kcal ?? targetFor(estimateBurn(s, day).kcal, s.plan.pace, s.profile.male).kcal;
+    cells.push({ v: int(k), l: `von ${int(ziel)} kcal`, go: () => { tab.value = 'essen'; } });
+  }
+  if (s.modules.schlaf) { const n = nights(s.sleep, day, 1)[0]; cells.push({ v: n ? fmtDur(n.min) : '–', l: 'Schlaf', go: () => { tab.value = 'schlaf'; } }); }
+  const st = s.steps[day] ?? 0, y = s.steps[addDays(day, -1)];
+  if (cells.length < 3 && (st || y)) cells.push(st > 500 || !y ? { v: int(st), l: 'Schritte heute', go: () => open('health') } : { v: int(y), l: 'Schritte gestern', go: () => open('health') });
+  return cells.length ? <div class="fenster">{cells.map((c) => <button type="button" key={c.l} onClick={c.go}><b>{c.v}</b><small>{c.l}</small></button>)}</div> : null;
+}
+
+const Post = () => <>{letters.value.map((l) => <section class="platte" key={l.id} aria-label="Nachricht von Claude">
+  <header><h2>Von Claude</h2><span class="seite">{fmtDate(dayKey(l.at || now.value))}</span></header>
+  <p class="text">{l.text}</p>
+  <div class="reihe" style="margin-top:14px">{l.patch ? <><Btn art="licht" onClick={() => letterDone(l, true)}>Übernehmen</Btn><Btn art="leise" onClick={() => letterDone(l, false)}>Lieber nicht</Btn></> : <Btn onClick={() => letterDone(l, false)}>Gelesen</Btn>}</div>
+</section>)}</>;
+
+export function Heute() {
+  const s = state.value, t = now.value, f = fastState(s, t), h = haus.value, himmel = sky(t), tr = trend.value;
+  const body = f.on ? { kind: 'mond' as const, part: f.part } : t >= f.from && !f.late ? { kind: 'sonne' as const, part: f.part } : null;
+  const fresh = flash.value ? flash.value.from : -1;
+  useEffect(() => { if (!flash.value) return; const x = setTimeout(() => { flash.value = null; }, 2600); return () => clearTimeout(x); }, [flash.value]);
+  const u = updateInfo.value, step = nextStep(s, t), nacht = step.id === 'nacht';
+  return <>
+    <div class="buehne" style={{ '--himmel': himmel.elev > 1.5 ? '#12242f' : '#f1f5f6' }}>
+      <Szene h={h} sky={himmel} hour={t.getHours()} body={body} fresh={fresh} label={tr ? { now: kg(tr.kg), goal: kg(s.profile.goalKg, s.profile.goalKg % 1 ? 1 : 0) } : { now: '', goal: kg(s.profile.goalKg, 0) }} />
+      <div class="uhr"><div class="datum">{WD_LONG[weekday(dayKey(t, 0))]}, {fmtDate(dayKey(t, 0))}</div><Uhr /></div>
+      {s.modules.waage && <button type="button" class="haus-knopf" aria-label="Gewicht ansehen" onClick={() => { tab.value = 'gewicht'; }} />}
+    </div>
+    <Jetzt step={step} />
+    {/* Nachts bleibt der Rest weg: Es gibt dann nichts zu tun und nichts zu lesen. */}
+    {!nacht && <><Post />
+    {u.kind === 'apk' && <section class="platte"><header><h2>Neue App-Datei</h2><span class="seite">{u.version}</span></header><p class="text">{u.notes}</p><div class="reihe" style="margin-top:14px"><Btn art="licht" onClick={() => { window.open(u.url, '_system'); void doUpdate(true); }}>Laden</Btn></div></section>}
+    <Band />
+    <Fenster /></>}
+  </>;
+}
+export { MIN, fastEnd };

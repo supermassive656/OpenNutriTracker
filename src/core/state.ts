@@ -32,6 +32,7 @@ export interface WakePlan {
   step: number;   // Minuten je Stufe
   need: number;   // so oft geschafft, dann eine Stufe früher
   since: string;  // Tag der letzten Änderung
+  from?: string;  // wo die Leiter anfing
 }
 
 export interface Plan {
@@ -49,7 +50,7 @@ export interface Modules { waage: boolean; essen: 'aus' | 'zeit' | 'kcal'; schla
 
 export interface Exercise { id: string; name: string; min: number; days: number[]; at: string; kind: 'big3' | 'timer'; how?: string }
 
-export interface Profile { height: number; birthYear: number; male: boolean; startKg: number; startDay: string; goalKg: number }
+export interface Profile { height: number; birthYear: number; male: boolean; startKg: number; startDay: string; goalKg: number; restart?: boolean }
 
 export interface ScaleCfg { mac?: string; cak?: string; c1?: string; c2?: string; last?: string }
 

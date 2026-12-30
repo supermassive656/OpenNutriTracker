@@ -1,4 +1,4 @@
-package app.more.platte;
+package app.panelka.haus;
 
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
@@ -39,7 +39,7 @@ public class FastenWidget extends AppWidgetProvider {
                 v.setViewVisibility(R.id.w_balken, View.GONE);
                 v.setViewVisibility(R.id.w_gross, View.VISIBLE);
                 String line = p.getString("zeile", "");
-                v.setTextViewText(R.id.w_gross, line.isEmpty() ? "\u041c\u043e\u0440\u0435" : line);
+                v.setTextViewText(R.id.w_gross, line.isEmpty() ? "Panelka" : line);
                 v.setTextViewText(R.id.w_titel, c.getString(R.string.widget_essen));
             }
             v.setTextViewText(R.id.w_gewicht, p.getString("gewicht", ""));

@@ -1,4 +1,4 @@
-package app.more.platte;
+package app.panelka.haus;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

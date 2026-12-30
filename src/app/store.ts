@@ -1,0 +1,267 @@
+// Der Zustand der App und alles, was ihn verändert.
+import { batch, computed, signal } from '@preact/signals';
+import type { Fast, Meal, NoteKind, Plan, Sleep, State, Training, Weight } from '../core/state';
+import { defaults, hydrate, uid } from '../core/state';
+import { MIN, addDays, clock, dayKey, fmtDur, kg } from '../core/time';
+import { daily, house, trendAt, trendLine } from '../core/trend';
+import { endFast, running, startFast, guessStart } from '../core/fast';
+import { advanceWake } from '../core/plan';
+import { nights, sleepFromMarks } from '../core/sleep';
+import { applyPatch, readPatch } from '../core/bridge';
+import { addMeals, parseFddb } from '../core/fddb';
+import type { Letter } from '../core/sync';
+import { SyncError, letters as fetchLetters, push } from '../core/sync';
+import { load, save, dropPhoto } from '../native/storage';
+import { mergeHealth, pullHealth, writeWeight } from '../native/health';
+import { reschedule } from '../native/notify';
+import type { UpdateState } from '../native/updates';
+import { checkUpdate } from '../native/updates';
+import { Geraet, msg, native } from '../native/env';
+import { fastState } from '../core/fast';
+
+// --- Zeit --------------------------------------------------------------
+let shift = 0; // nur für die Vorschau: eine andere Uhrzeit vortäuschen
+export const setClock = (iso: string) => { shift = Date.parse(iso) - Date.now(); tick(); };
+export const nowDate = () => new Date(Date.now() + shift);
+export const sec = signal(nowDate());                       // jede Sekunde, nur für den Timer
+export const now = signal(nowDate());                       // jede Minute
+export const today = computed(() => dayKey(now.value));
+export function tick() {
+  const d = nowDate(); sec.value = d;
+  if (Math.floor(d.getTime() / MIN) !== Math.floor(now.value.getTime() / MIN)) now.value = d;
+}
+
+// --- Oberfläche --------------------------------------------------------
+export type Tab = 'heute' | 'gewicht' | 'essen' | 'schlaf' | 'mehr';
+export type SheetName = 'wiegen' | 'hand' | 'essen' | 'fasten' | 'notiz' | 'training' | 'schlaf' | 'plan' | 'erinnern' | 'claude' | 'waage' | 'laden' | 'module' | 'wer' | 'ueber' | 'fddb' | 'health' | 'uebungen';
+export interface SheetOpen { name: SheetName; arg?: unknown }
+export const tab = signal<Tab>('heute');
+export const sheet = signal<SheetOpen | null>(null);
+export const open = (name: SheetName, arg?: unknown) => { sheet.value = { name, arg }; };
+export const close = () => { sheet.value = null; };
+
+export interface Toast { text: string; undo?: () => void; id: number }
+export const toast = signal<Toast | null>(null);
+let toastN = 0, toastT: ReturnType<typeof setTimeout> | undefined;
+export function say(text: string, undo?: () => void) {
+  clearTimeout(toastT);
+  toast.value = { text, undo, id: ++toastN };
+  toastT = setTimeout(() => { toast.value = null; }, undo ? 7000 : 4000);
+}
+
+// --- Zustand -----------------------------------------------------------
+export const state = signal<State>(defaults(today.value));
+export const loaded = signal(false);
+export const letters = signal<Letter[]>([]);
+export const updateInfo = signal<UpdateState>({ kind: 'aktuell' });
+export const flash = signal<{ from: number; to: number } | null>(null); // frisch angegangene Fenster
+
+let saveT: ReturnType<typeof setTimeout> | undefined, syncT: ReturnType<typeof setTimeout> | undefined, planT: ReturnType<typeof setTimeout> | undefined;
+
+function flush() { clearTimeout(saveT); saveT = undefined; return save(state.value).catch((e) => say(`Speichern hat nicht geklappt: ${msg(e)}`)); }
+
+export function set(fn: (s: State) => State, o: { quiet?: boolean } = {}) {
+  const next = fn(state.value);
+  if (next === state.value) return;
+  state.value = next;
+  clearTimeout(saveT); saveT = setTimeout(flush, 250);
+  clearTimeout(planT); planT = setTimeout(afterwards, 900);
+  if (!o.quiet && next.sync.token) { clearTimeout(syncT); syncT = setTimeout(() => void doSync(), 90_000); }
+}
+/** Ändert und bietet das Zurücknehmen an. */
+function setUndo(fn: (s: State) => State, text: string) {
+  const before = state.value; set(fn);
+  say(text, () => { set(() => before); toast.value = null; });
+}
+
+function afterwards() {
+  void reschedule(state.value, nowDate()).catch(() => undefined);
+  void widget().catch(() => undefined);
+}
+async function widget() {
+  if (!native) return;
+  const s = state.value, f = running(s), n = nowDate(), e = fastState(s, n), t = trend.value;
+  await Geraet.widget({
+    fastet: !!f, start: f ? Date.parse(f.start) : 0, ziel: f?.goal ?? s.plan.fastGoal,
+    zeile: e.on ? '' : n < e.from ? `Essen ab ${clock(e.from)}` : `Küche zu ${clock(e.until)}`,
+    gewicht: t ? `${kg(t.kg)} kg` : '',
+  });
+}
+
+// --- Abgeleitetes ------------------------------------------------------
+export const points = computed(() => daily(state.value.weights));
+export const trend = computed(() => trendAt(today.value, points.value));
+export const line = computed(() => trendLine(points.value, today.value));
+/** Bester Stand seit Beginn, für das Nachglühen der Fenster. */
+const low = computed(() => { const from = state.value.profile.startDay; return line.value.filter((p) => p.day >= from).reduce<number | null>((a, p) => (a == null || p.kg < a ? p.kg : a), null); });
+export const haus = computed(() => { const p = state.value.profile; return house(p.startKg, p.goalKg, trend.value?.kg ?? null, low.value); });
+export const marks = computed(() => state.value.marks[today.value] ?? {});
+
+// --- Gewicht -----------------------------------------------------------
+export function addWeight(w: Omit<Weight, 't'> & { t?: string }, quiet = false) {
+  const t = w.t ?? nowDate().toISOString(), before = state.value, lit = haus.value.lit;
+  const x: Weight = { ...w, t };
+  set((s) => {
+    const n = { ...s, weights: [...s.weights, x].sort((a, b) => Date.parse(a.t) - Date.parse(b.t)) };
+    // Neustart: Die erste Messung ist der Ausgangspunkt.
+    if (s.profile.restart) n.profile = { ...s.profile, restart: false, startKg: x.kg, startDay: dayKey(t) };
+    return n;
+  });
+  if (haus.value.lit > lit) flash.value = { from: lit, to: haus.value.lit };
+  if (state.value.health.on) void writeWeight(x);
+  if (!quiet) say(`${kg(x.kg)} kg eingetragen.`, () => { set(() => before); toast.value = null; });
+}
+export const removeWeight = (t: string) => setUndo((s) => ({ ...s, weights: s.weights.filter((w) => w.t !== t) }), 'Messung gelöscht.');
+
+// --- Fasten ------------------------------------------------------------
+export function fastStart(at?: Date) {
+  const t = at ?? guessStart(state.value, nowDate());
+  setUndo((s) => ({ ...s, fasts: startFast(s.fasts, t, s.plan.fastGoal), marks: unskip(s, 'fasten') }), `Fasten läuft seit ${clock(t)}.`);
+}
+export function fastEnd(at?: Date) {
+  const t = at ?? nowDate(), f = running(state.value);
+  if (!f) return;
+  const min = (t.getTime() - Date.parse(f.start)) / MIN;
+  setUndo((s) => ({ ...s, fasts: endFast(s.fasts, t) }), min < 60 ? 'Fasten verworfen, es war keine Stunde.' : `${fmtDur(min)} gefastet.`);
+}
+export function editFast(old: Fast, next: Partial<Fast>) { set((s) => ({ ...s, fasts: s.fasts.map((f) => (f.start === old.start ? { ...f, ...next } : f)).sort((a, b) => Date.parse(a.start) - Date.parse(b.start)) })); }
+export const removeFast = (f: Fast) => setUndo((s) => ({ ...s, fasts: s.fasts.filter((x) => x.start !== f.start) }), 'Gelöscht.');
+export function setGoal(h: number) {
+  set((s) => { const f = running(s); return { ...s, plan: { ...s.plan, fastGoal: h }, fasts: f ? [...s.fasts.slice(0, -1), { ...f, goal: h }] : s.fasts }; });
+}
+
+// --- Essen -------------------------------------------------------------
+export function addMeal(m: Omit<Meal, 'id'> & { id?: string }) {
+  const meal: Meal = { ...m, id: m.id ?? uid() }, t = Date.parse(meal.t), f = running(state.value);
+  let extra = '';
+  setUndo((s) => {
+    const n: State = { ...s, meals: [...s.meals, meal].sort((a, b) => Date.parse(a.t) - Date.parse(b.t)), marks: unskip(s, 'fasten', dayKey(meal.t)) };
+    if (f && t >= Date.parse(f.start)) {
+      const min = (t - Date.parse(f.start)) / MIN;
+      // Innerhalb der ersten Stunde war noch nicht Schluss mit Essen: Der Beginn rückt nach.
+      if (min < 60) n.fasts = startFast(s.fasts, new Date(t), f.goal); else { n.fasts = endFast(s.fasts, new Date(t)); extra = ` ${fmtDur(min)} gefastet.`; }
+    }
+    const known = s.foods.find((x) => x.name === meal.name);
+    if (known) n.foods = s.foods.map((x) => (x === known ? { ...x, n: (x.n ?? 0) + 1 } : x));
+    return n;
+  }, `${meal.name} eingetragen.`);
+  if (extra && toast.value) toast.value = { ...toast.value, text: toast.value.text + extra };
+}
+export const editMeal = (id: string, next: Partial<Meal>) => set((s) => ({ ...s, meals: s.meals.map((m) => (m.id === id ? { ...m, ...next } : m)).sort((a, b) => Date.parse(a.t) - Date.parse(b.t)) }));
+export function removeMeal(m: Meal) {
+  setUndo((s) => ({ ...s, meals: s.meals.filter((x) => x.id !== m.id) }), `${m.name} gelöscht.`);
+  if (m.photo) setTimeout(() => { if (!state.value.meals.some((x) => x.photo === m.photo)) void dropPhoto(m.photo!); }, 15_000);
+}
+export function keepFood(name: string, kcal: number | undefined, prot: number | undefined, kind: Meal['kind']) {
+  if (!name || state.value.foods.some((f) => f.name.toLowerCase() === name.toLowerCase())) return;
+  set((s) => ({ ...s, foods: [...s.foods, { id: uid(), name, kcal: kcal ?? 0, prot, kind, n: 1 }] }));
+}
+export const removeFood = (id: string) => setUndo((s) => ({ ...s, foods: s.foods.filter((f) => f.id !== id) }), 'Kachel entfernt.');
+
+// --- Tag ---------------------------------------------------------------
+const mark = (s: State, day: string, m: Partial<State['marks'][string]>) => ({ ...s.marks, [day]: { ...s.marks[day], ...m } });
+function unskip(s: State, key: string, day = today.value) { const m = s.marks[day]; return m?.skip?.includes(key) ? mark(s, day, { skip: m.skip.filter((k) => k !== key) }) : s.marks; }
+
+export function markUp(at?: Date) {
+  const t = (at ?? nowDate()).toISOString(), day = dayKey(t), before = state.value;
+  set((s) => {
+    const n = { ...s, marks: mark(s, day, { up: t }) };
+    const off = s.marks[addDays(day, -1)]?.off;
+    const guess = sleepFromMarks(off, t);
+    if (guess && !nights(s.sleep, day, 1)[0]) n.sleep = [...s.sleep, guess];
+    n.plan = advanceWake(n.plan, n.marks, day);
+    return n;
+  });
+  const w = state.value.plan.wake;
+  say(w.now !== before.plan.wake.now ? `Stufe geschafft. Ab morgen ist ${w.now} dran.` : `Auf seit ${clock(t)}.`, () => { set(() => before); toast.value = null; });
+}
+export const markOut = () => setUndo((s) => ({ ...s, marks: mark(s, today.value, { out: nowDate().toISOString() }) }), 'Draußen gewesen: eingetragen.');
+export const markOff = () => { const n = nowDate(), day = dayKey(n); set((s) => ({ ...s, marks: mark(s, day, { off: n.toISOString() }) })); };
+export const closeDay = (day = today.value) => setUndo((s) => ({ ...s, marks: mark(s, day, { closed: nowDate().toISOString() }) }), 'Tag vollständig.');
+export const reopenDay = (day = today.value) => set((s) => ({ ...s, marks: mark(s, day, { closed: undefined }) }));
+export const skip = (key: string) => setUndo((s) => ({ ...s, marks: mark(s, today.value, { skip: [...(s.marks[today.value]?.skip ?? []), key] }) }), 'Für heute weg.');
+export const setSleep = (x: Sleep) => set((s) => { const day = dayKey(x.wake, 180); return { ...s, sleep: [...s.sleep.filter((o) => !(o.src === 'hand' && dayKey(o.wake, 180) === day)), x].sort((a, b) => Date.parse(a.wake) - Date.parse(b.wake)) }; });
+
+// --- Merkzettel, Training, Plan ----------------------------------------
+export const addNote = (text: string, kind: NoteKind) => { const t = text.trim(); if (t) set((s) => ({ ...s, notes: [{ id: uid(), t: nowDate().toISOString(), text: t, kind }, ...s.notes] })); };
+export const toggleNote = (id: string) => set((s) => ({ ...s, notes: s.notes.map((n) => (n.id === id ? { ...n, done: n.done ? undefined : nowDate().toISOString() } : n)) }));
+export const removeNote = (id: string) => setUndo((s) => ({ ...s, notes: s.notes.filter((n) => n.id !== id) }), 'Gelöscht.');
+export const addTraining = (x: Training) => setUndo((s) => ({ ...s, training: [...s.training, x] }), 'Training eingetragen.');
+export const setPlan = (p: Partial<Plan>) => set((s) => ({ ...s, plan: { ...s.plan, ...p } }));
+
+// --- Einlesen ----------------------------------------------------------
+export function applySetup(text: string): string {
+  const before = state.value, next = applyPatch(before, readPatch(text), today.value);
+  next.ready = true;
+  set(() => next);
+  const d = { m: next.weights.length - before.weights.length, n: next.sleep.length - before.sleep.length };
+  const got = [d.m > 0 && `${d.m} Messungen`, d.n > 0 && `${d.n} Nächte`].filter(Boolean).join(' und ');
+  return got ? `Übernommen, mit ${got}.` : 'Übernommen.';
+}
+export function importFddb(text: string): string {
+  const r = parseFddb(text), { meals, added } = addMeals(state.value.meals, r.meals);
+  if (!r.meals.length) throw new Error('In der Datei stehen keine Einträge mit Kalorien.');
+  set((s) => ({ ...s, meals, modules: { ...s.modules, essen: 'kcal' } }));
+  return added ? `${added} Einträge aus ${r.days} ${r.days === 1 ? 'Tag' : 'Tagen'} übernommen.` : 'Alles davon war schon da.';
+}
+/** Eine Datei, die von außen geöffnet wurde: Einrichtung oder FDDB-Export? */
+export const importAny = (text: string) => (/^\s*[{`]|panelka1:|```json/.test(text.replace(/^\uFEFF/, '')) ? applySetup(text) : importFddb(text));
+
+// --- Abgleich, Health Connect, Updates ----------------------------------
+export const syncing = signal(false);
+export async function doSync(o: { loud?: boolean } = {}): Promise<boolean> {
+  const { repo, token } = state.value.sync;
+  if (!repo || !token || syncing.value) return false;
+  syncing.value = true; clearTimeout(syncT);
+  try {
+    await push({ repo, token }, state.value, nowDate());
+    const box = await fetchLetters({ repo, token });
+    batch(() => {
+      letters.value = box.filter((l) => !state.value.sync.seen.includes(l.id));
+      set((s) => ({ ...s, sync: { ...s.sync, last: nowDate().toISOString(), error: undefined } }), { quiet: true });
+    });
+    if (o.loud) say('Abgeglichen.');
+    return true;
+  } catch (e) {
+    const text = e instanceof SyncError ? e.message : 'Keine Verbindung zu GitHub.';
+    set((s) => ({ ...s, sync: { ...s.sync, error: text } }), { quiet: true });
+    if (o.loud) say(text);
+    return false;
+  } finally { syncing.value = false; }
+}
+export function letterDone(l: Letter, take: boolean) {
+  const before = state.value;
+  try {
+    const next = take && l.patch ? applyPatch(before, l.patch, today.value) : before;
+    set(() => ({ ...next, sync: { ...next.sync, seen: [...next.sync.seen.slice(-200), l.id] } }));
+    letters.value = letters.value.filter((x) => x.id !== l.id);
+    if (take && l.patch) say('Übernommen.', () => { set(() => before); letters.value = [l, ...letters.value]; toast.value = null; });
+  } catch (e) { say(msg(e)); }
+}
+
+let healthAt = 0;
+export async function doHealth(force = false): Promise<string> {
+  if (!native || !state.value.health.on || (!force && Date.now() - healthAt < 10 * MIN)) return '';
+  healthAt = Date.now();
+  try {
+    const h = await pullHealth(nowDate()), before = state.value;
+    set((s) => mergeHealth(s, h), { quiet: !force });
+    const n = state.value.sleep.length - before.sleep.length;
+    return h.from.length ? `Gelesen: ${h.sleep.length} Nächte, ${Object.keys(h.steps).length} Tage Schritte${h.meals.length ? `, ${h.meals.length} Mahlzeiten` : ''}.${n > 0 ? '' : ' Nichts Neues.'}` : 'Health Connect gibt noch nichts frei.';
+  } catch (e) { return msg(e); }
+}
+
+let updAt = 0;
+export async function doUpdate(force = false) {
+  if (!force && Date.now() - updAt < 60 * MIN) return;
+  updAt = Date.now();
+  const u = await checkUpdate();
+  if (u.kind !== 'fehler' || force) updateInfo.value = u;
+}
+
+export async function start(): Promise<void> {
+  const raw = await load();
+  batch(() => { if (raw) state.value = hydrate(raw, today.value); loaded.value = true; });
+}
+export function resume() { tick(); void doHealth(); if (state.value.sync.token && Date.now() - Date.parse(state.value.sync.last ?? '1970-01-01') > 30 * MIN) void doSync(); void doUpdate(); afterwards(); }
+export function pause() { if (saveT) void flush(); if (syncT && state.value.sync.token) { syncT = undefined; void doSync(); } }

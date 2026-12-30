@@ -1,4 +1,4 @@
-package app.more.platte;
+package app.panelka.haus;
 
 import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.provider.AlarmClock;
+import android.view.WindowManager;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -18,6 +19,29 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class GeraetPlugin extends Plugin {
 
     static final String PREFS = "widget";
+
+    @Override
+    public void load() {
+        shared(getActivity().getIntent());
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        shared(intent);
+    }
+
+    /** Text, der ueber "Teilen" aus einer anderen App kommt. */
+    private void shared(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        if (text == null || text.length() == 0) return;
+        // Nur einmal verwenden, auch wenn Android die App neu aufbaut.
+        intent.removeExtra(Intent.EXTRA_TEXT);
+        JSObject o = new JSObject();
+        o.put("text", text.toString());
+        notifyListeners("geteilt", o, true);
+    }
 
     @PluginMethod
     public void wecker(PluginCall call) {
@@ -40,6 +64,17 @@ public class GeraetPlugin extends Plugin {
         } catch (SecurityException e) {
             call.reject("Die Uhr-App laesst das nicht zu");
         }
+    }
+
+    /** Haelt den Bildschirm an, solange ein Training laeuft. */
+    @PluginMethod
+    public void wach(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("an", false));
+        getActivity().runOnUiThread(() -> {
+            if (on) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            call.resolve();
+        });
     }
 
     @PluginMethod

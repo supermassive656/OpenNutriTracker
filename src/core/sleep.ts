@@ -13,8 +13,10 @@ export function since18(iso: string): number {
 export function nights(sleep: Sleep[], today: string, n = 14): (Night | null)[] {
   const by = new Map<string, Sleep>();
   for (const s of sleep) {
-    const d = dayKey(s.wake, DAY_START_MIN - 120);
-    if (s.min > (by.get(d)?.min ?? 0)) by.set(d, s);
+    const d = dayKey(s.wake, DAY_START_MIN - 120), old = by.get(d);
+    // Eine Uhr misst genauer als der Tipp auf "Ich bin auf".
+    const rank = (x: Sleep) => (x.src === 'hand' ? 0 : 1);
+    if (!old || rank(s) > rank(old) || (rank(s) === rank(old) && s.min > old.min)) by.set(d, s);
   }
   return Array.from({ length: n }, (_, i) => {
     const day = addDays(today, i - n + 1), s = by.get(day);

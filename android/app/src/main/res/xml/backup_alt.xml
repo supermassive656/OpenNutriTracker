@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fotos bleiben draussen, sonst sprengen sie die 25 MB und gar nichts wird gesichert. -->
+<full-backup-content>
+    <exclude domain="file" path="fotos/" />
+</full-backup-content>

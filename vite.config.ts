@@ -8,6 +8,6 @@ const commit = (() => { try { return execSync('git rev-parse --short HEAD', { st
 export default defineConfig({
   base: './',
   plugins: [preact()],
-  define: { __VERSION__: JSON.stringify(version), __COMMIT__: JSON.stringify(commit) },
+  define: { __VERSION__: JSON.stringify(version), __COMMIT__: JSON.stringify(commit), __REPO__: JSON.stringify(process.env.GITHUB_REPOSITORY ?? '') },
   build: { target: 'chrome110', assetsInlineLimit: 0, chunkSizeWarningLimit: 900 },
 });

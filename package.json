@@ -1,5 +1,5 @@
 {
-  "name": "more",
+  "name": "panelka",
   "version": "1.0.0",
   "description": "Eigene App: Gewicht, Fasten, Schlaf und alles, was noch kommt",
   "scripts": {
@@ -20,7 +20,6 @@
     "@capacitor/local-notifications": "^9.0.1",
     "@capacitor/share": "^9.0.3",
     "@capacitor/splash-screen": "^9.0.3",
-    "@capacitor/status-bar": "^9.0.4",
     "@capgo/capacitor-health": "^9.0.1",
     "@capgo/capacitor-updater": "^9.1.9",
     "@fontsource-variable/sofia-sans": "^6.0.0",

@@ -1,9 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Море</string>
-    <string name="title_activity_main">Море</string>
-    <string name="package_name">app.more.platte</string>
-    <string name="custom_url_scheme">app.more.platte</string>
+    <string name="app_name">Panelka</string>
+    <string name="title_activity_main">Panelka</string>
+    <string name="package_name">app.panelka.haus</string>
+    <string name="custom_url_scheme">app.panelka.haus</string>
     <string name="widget_name">Fasten-Uhr</string>
     <string name="widget_fasten">Fasten bis %1$d h</string>
     <string name="widget_essen">Heute</string>

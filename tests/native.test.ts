@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { defaults, hydrate } from '../src/core/state';
+import { remindersFor } from '../src/core/remind';
+import { sky, sunElevation } from '../src/core/sun';
+import { byName, toHit } from '../src/core/off';
+import { mergeHealth, toMeals, toSleep } from '../src/native/health';
+import { newer } from '../src/native/updates';
+import { nights } from '../src/core/sleep';
+
+const D = (s: string) => new Date(s);
+const base = () => { const s = defaults('2026-12-30'); s.ready = true; s.plan.wake.now = '10:30'; s.plan.eatTo = '18:30'; s.plan.screensOff = '00:15'; return s; };
+
+describe('Erinnerungen', () => {
+  it('kommen in der richtigen Reihenfolge und nie in der Vergangenheit', () => {
+    const now = D('2026-12-30T11:00:00'), r = remindersFor(base(), now, 2);
+    expect(r.every((x) => x.at > now)).toBe(true);
+    expect(r.slice(0, 3).map((x) => x.title)).toEqual(['Snack', 'Abendessen', 'Noch 15 Minuten']);
+    expect(new Set(r.map((x) => x.id)).size).toBe(r.length);
+  });
+  it('legt "Bildschirm aus" um 00:15 auf die Nacht nach dem Tag', () => {
+    const r = remindersFor(base(), D('2026-12-30T20:00:00'), 1);
+    expect(r[0]!.at.getTime()).toBe(D('2026-12-31T00:00:00').getTime());
+  });
+  it('erinnert nicht an Mahlzeiten, die schon eingetragen sind', () => {
+    const s = base(); s.meals = [{ id: 'a', t: D('2026-12-30T15:20:00').toISOString(), name: 'x', kind: 'snack' }];
+    expect(remindersFor(s, D('2026-12-30T15:21:00'), 1).map((x) => x.title)).not.toContain('Snack');
+  });
+  it('meldet das Fastenziel', () => {
+    const s = base(); s.fasts = [{ start: D('2026-12-29T18:30:00').toISOString(), goal: 16 }];
+    const f = remindersFor(s, D('2026-12-30T08:00:00')).find((x) => x.title.startsWith('16'));
+    expect(f?.at.getTime()).toBe(D('2026-12-30T10:30:00').getTime());
+  });
+  it('schweigt, wenn etwas ausgeschaltet ist', () => {
+    const s = base(); for (const k of Object.keys(s.reminders)) (s.reminders as unknown as Record<string, boolean>)[k] = false;
+    expect(remindersFor(s, D('2026-12-30T06:00:00'))).toEqual([]);
+  });
+});
+
+describe('Himmel', () => {
+  it('kennt Tag und Nacht', () => {
+    expect(sunElevation(D('2026-12-21T11:25:00Z'))).toBeCloseTo(16.6, 0);
+    expect(sunElevation(D('2026-06-21T11:25:00Z'))).toBeCloseTo(63.4, 0);
+    expect(sunElevation(D('2026-12-30T02:00:00Z'))).toBeLessThan(-40);
+    expect(sky(D('2026-12-30T02:00:00Z')).dark).toBe(1);
+    expect(sky(D('2026-06-21T11:25:00Z')).dark).toBe(0);
+  });
+});
+
+describe('Health Connect', () => {
+  const night = { dataType: 'sleep' as const, value: 480, unit: 'minute' as const, startDate: '2026-12-29T02:00:00Z', endDate: '2026-12-29T10:00:00Z', platformId: 'n1', stages: [{ startDate: '', endDate: '', stage: 'awake' as const, durationMinutes: 25 }, { startDate: '', endDate: '', stage: 'deep' as const, durationMinutes: 90 }] };
+  it('zieht Wachphasen ab', () => expect(toSleep(night).min).toBe(455));
+  it('ist wiederholbar: zweimal einlesen verdoppelt nichts', () => {
+    const h = { sleep: [toSleep(night)], steps: { '2026-12-29': 9000 }, weights: [{ t: '2026-12-29T10:30:00Z', kg: 100.4, src: 'health' as const }], meals: toMeals([{ dataType: 'dietaryEnergyConsumed', value: 610, unit: 'kilocalorie', startDate: '2026-12-29T12:00:00Z', endDate: '2026-12-29T12:01:00Z', sourceId: 'com.fddb', platformId: 'm1' }], []), from: [] };
+    const a = mergeHealth(base(), h), b = mergeHealth(a, h);
+    expect([b.sleep.length, b.weights.length, b.meals.length]).toEqual([1, 1, 1]);
+    expect(b.steps['2026-12-29']).toBe(9000);
+  });
+  it('übernimmt eigene Einträge nicht noch einmal', () => {
+    const s = base(); s.weights = [{ t: '2026-12-29T10:30:20Z', kg: 100.4, src: 'waage' }];
+    expect(mergeHealth(s, { sleep: [], steps: {}, meals: [], weights: [{ t: '2026-12-29T10:30:00Z', kg: 100.4, src: 'health' }], from: [] }).weights).toHaveLength(1);
+  });
+  it('die Uhr schlägt den Tipp auf „Ich bin auf“, auch wenn der länger ist', () => {
+    const s = hydrate({ ...base(), sleep: [{ bed: '2026-12-29T01:00:00Z', wake: '2026-12-29T10:30:00Z', min: 560, src: 'hand' }, toSleep(night)] }, '2026-12-30');
+    expect(nights(s.sleep, '2026-12-29', 1)[0]!.min).toBe(455);
+  });
+});
+
+describe('Lebensmittelsuche', () => {
+  it('liest beide Antwortformen', async () => {
+    const p = { code: '1', product_name: 'Skyr', brands: ['Marke'], nutriments: { 'energy-kcal_100g': '63', proteins_100g: 11 } };
+    expect(toHit(p)).toEqual({ code: '1', name: 'Skyr', brand: 'Marke', kcal100: 63, prot100: 11 });
+    expect(await byName('skyr', async () => ({ hits: [p, p] }))).toHaveLength(1);
+    let n = 0;
+    expect(await byName('skyr', async () => { if (n++ === 0) throw new Error('502'); return { products: [{ ...p, brands: 'Marke,Zweite' }] }; })).toHaveLength(1);
+  });
+  it('wirft Unbrauchbares weg', () => { expect(toHit({ product_name: 'x', nutriments: {} })).toBeNull(); expect(toHit({ product_name: '', nutriments: { 'energy-kcal_100g': 50 } })).toBeNull(); });
+});
+
+it('vergleicht Versionen als Zahlen', () => {
+  expect(newer('1.0.10', '1.0.9')).toBe(true); expect(newer('1.0.9', '1.0.10')).toBe(false);
+  expect(newer('1.0.9', '1.0.9')).toBe(false); expect(newer('1.0.9', 'dev')).toBe(false);
+});

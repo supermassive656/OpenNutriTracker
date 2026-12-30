@@ -8,10 +8,10 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 android {
-    namespace = "app.more.platte"
+    namespace = "app.panelka.haus"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "app.more.platte"
+        applicationId "app.panelka.haus"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode((System.getenv("APP_BUILD") ?: "1").toInteger())
         versionName(System.getenv("APP_VERSION") ?: "dev")
@@ -28,7 +28,7 @@ android {
         sideload {
             storeFile file("sideload.keystore")
             storePassword "android"
-            keyAlias "more"
+            keyAlias "panelka"
             keyPassword "android"
         }
     }

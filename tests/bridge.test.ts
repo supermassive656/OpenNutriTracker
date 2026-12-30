@@ -19,7 +19,7 @@ describe('Austausch mit Claude', () => {
   });
   it('liest Datei, Code und Chat-Antwort', () => {
     const j = { plan: { eatFrom: '11:00', note: 'Süß' } };
-    const code = 'more1:' + Buffer.from(JSON.stringify(j)).toString('base64url');
+    const code = 'panelka1:' + Buffer.from(JSON.stringify(j)).toString('base64url');
     for (const t of [JSON.stringify(j), `Hier:\n\`\`\`json\n${JSON.stringify(j)}\n\`\`\`\nViel Erfolg`, `Text davor ${code}`]) expect(readPatch(t)).toEqual(j);
     expect(() => readPatch('hallo')).toThrow(/keine Einrichtung/); expect(() => readPatch('{kaputt}')).toThrow(/beschädigt/);
     expect(() => applyPatch(s(), [], T)).toThrow();

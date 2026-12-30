@@ -134,13 +134,14 @@ export function nextStep(s: State, now: Date): Step {
   if (s.modules.essen === 'kcal' && ate && !marks.closed && fast.on && t >= to && !skipped('fertig')) {
     return mk({ id: 'fertig', title: 'War das alles?', sub: 'Nur vollständige Tage zählen für deinen Verbrauch.', cta: 'Ja, alles', alt: 'Fehlt noch was' });
   }
+  // In der letzten Stunde geht Schlafen vor Training.
+  if (s.modules.schlaf && t >= off - 60 * MIN) {
+    return mk({ id: 'schirm', title: `Noch ${fmtDur((off - t) / MIN)}`, sub: `Um ${p.screensOff} ist der Bildschirm aus.`, cta: 'Wecker stellen', alt: 'Kopf leeren' });
+  }
   if (s.modules.training) {
     const done = new Set(s.training.filter((x) => dayKey(x.t) === day).map((x) => x.id));
     const due = s.exercises.filter((e) => e.days.includes(weekday(day)) && !done.has(e.id) && !skipped(e.id) && t >= T(e.at) - 30 * MIN);
     if (due[0]) return mk({ id: 'training', key: due[0].id, title: due[0].name, sub: `${due[0].min} Minuten.${due[0].how ? ' ' + due[0].how + '.' : ''}`, cta: 'Start', skip: true, exercise: due[0] });
-  }
-  if (s.modules.schlaf && t >= off - 60 * MIN) {
-    return mk({ id: 'schirm', title: `Noch ${fmtDur((off - t) / MIN)}`, sub: `Um ${p.screensOff} ist der Bildschirm aus.`, cta: 'Wecker stellen', alt: 'Kopf leeren' });
   }
   if (t < from && !ate) {
     return mk({ id: 'warten', title: fast.on ? 'Fasten läuft' : `Essen ab ${p.eatFrom}`, sub: fast.on ? (fast.done ? `${fast.goalMin / 60} Stunden sind voll.` : `Noch ${fmtDur(fast.goalMin - fast.min)} bis ${fast.goalMin / 60} Stunden.`) : `In ${fmtDur((from - t) / MIN)}.` });

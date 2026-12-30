@@ -1,0 +1,180 @@
+@import '@fontsource-variable/sofia-sans';
+@import '@fontsource-variable/sofia-sans-condensed';
+
+/* Farben: Beton, Meer, Fensterlicht. Licht heißt immer: geschafft oder "hier drücken". */
+:root {
+  --grund: #dbe4e7; --platte: #f2f5f5; --platte2: #e1e9eb; --fuge: #c2ced3; --rand: #a9b9c0;
+  --tinte: #12242f; --tinte2: #4a606c;
+  --licht: #f2b43a; --licht-tief: #dc9c1c; --auf-licht: #201604;
+  --wahl: #2b4553; --auf-wahl: #f4f8f9; --see: #00809c; --marke: #b87b08; --warn: #b83a22; --schleier: rgb(18 36 47 / .45);
+  --text: 'Sofia Sans Variable', system-ui, sans-serif; --schmal: 'Sofia Sans Condensed Variable', 'Arial Narrow', sans-serif;
+  --oben: env(safe-area-inset-top, 0px); --unten: env(safe-area-inset-bottom, 0px); --nav: 64px;
+  color-scheme: light;
+}
+:root[data-thema='dunkel'] {
+  --grund: #0d1925; --platte: #162836; --platte2: #213747; --fuge: #0b1620; --rand: #3b5566;
+  --tinte: #eaf0f2; --tinte2: #a6b8c2;
+  --licht: #f4bc50; --licht-tief: #dda132; --auf-licht: #1f1505;
+  --wahl: #cbd8dd; --auf-wahl: #12242f; --see: #12a9ae; --marke: #d99c2b; --warn: #ff9277; --schleier: rgb(3 8 13 / .62);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+html { background: var(--grund); -webkit-text-size-adjust: 100%; scroll-padding: 80px; }
+html.gesperrt { overflow: hidden; }
+body { font: 400 16px/1.42 var(--text); color: var(--tinte); background: var(--grund); overscroll-behavior-y: none; user-select: none; -webkit-user-select: none; }
+input, textarea { user-select: text; -webkit-user-select: text; }
+#app { max-width: 480px; margin: 0 auto; min-height: 100dvh; position: relative; padding-bottom: calc(var(--nav) + var(--unten)); }
+button, input, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 3px solid var(--see); outline-offset: 2px; }
+.blatt:focus, .blatt:focus-visible { outline: none; }
+.icon { flex: none; display: block; }
+h1, h2, h3 { font-family: var(--schmal); font-weight: 650; line-height: 1.1; text-wrap: balance; }
+small { font-size: 14px; color: var(--tinte2); }
+b { font-weight: 620; }
+.zahl { font-family: var(--schmal); font-variant-numeric: tabular-nums; }
+.leer { color: var(--tinte2); padding: 2px 0 4px; }
+
+/* --- Platten: volle Breite, getrennt durch Fugen wie am Haus --- */
+.platte { background: var(--platte); padding: 18px 20px 20px; border-top: 3px solid var(--fuge); }
+.platte > header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.platte h2 { font-size: 21px; }
+.seite { color: var(--tinte2); font-size: 15px; text-align: right; }
+.kopf { padding: calc(var(--oben) + 22px) 20px 16px; }
+.kopf h1:not(.riesig) { font-size: 34px; font-weight: 700; letter-spacing: -.005em; }
+
+/* --- Knöpfe --- */
+.btn { min-height: 50px; padding: 0 20px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; font-weight: 600; font-size: 17px; white-space: nowrap; transition: transform .08s; }
+.btn:active { transform: scale(.975); }
+.btn.licht { background: var(--licht); color: var(--auf-licht); box-shadow: inset 0 -3px 0 var(--licht-tief); }
+.btn.still { background: var(--platte2); }
+.btn.leise { padding: 0 10px; color: var(--tinte2); font-weight: 520; }
+.btn.gefahr { color: var(--warn); background: var(--platte2); }
+.btn.klein { min-height: 40px; padding: 0 14px; font-size: 15px; }
+.btn.nur-icon { width: 48px; min-height: 48px; padding: 0; }
+.btn:disabled { opacity: .45; }
+.reihe { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.reihe.voll > .btn { flex: 1 1 0; }
+.breit { width: 100%; }
+
+/* --- Zeilen --- */
+.zeile { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 9px 0; text-align: left; border-top: 1px solid var(--fuge); }
+.platte > .zeile:first-of-type, .liste > .zeile:first-child, header + .zeile { border-top: 0; }
+.zeile .zt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.zeile .zt b { font-weight: 560; overflow-wrap: anywhere; }
+.zeile .zw { font-family: var(--schmal); font-size: 18px; font-variant-numeric: tabular-nums; color: var(--tinte2); white-space: nowrap; }
+.zeile > .icon { color: var(--tinte2); }
+.zeile img { width: 46px; height: 46px; object-fit: cover; border-radius: 5px; flex: none; }
+
+/* --- Eingaben --- */
+.feld { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.feld > span:first-child { font-size: 15px; color: var(--tinte2); }
+.feld input, .feld textarea { width: 100%; min-height: 50px; padding: 10px 14px; border-radius: 6px; border: 1.5px solid var(--rand); background: var(--platte); font-size: 18px; }
+.feld textarea { min-height: 116px; resize: vertical; line-height: 1.4; font-size: 17px; }
+.feld input:focus, .feld textarea:focus { outline: none; border-color: var(--see); box-shadow: 0 0 0 1px var(--see); }
+.mit-einheit { position: relative; display: block; } .mit-einheit i { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--tinte2); font-size: 16px; }
+.felder { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
+.felder .ganz { grid-column: 1 / -1; }
+.chips { display: flex; gap: 6px; } .chips button { flex: 1 1 0; min-height: 46px; padding: 0 8px; border-radius: 6px; background: var(--platte2); font-weight: 550; font-size: 16px; white-space: nowrap; }
+/* Auswahl ist dunkel auf hell oder umgekehrt. Licht bleibt dem vorbehalten, was als Nächstes zu drücken ist. */
+.chips button[aria-checked='true'], .chips button[aria-pressed='true'] { background: var(--wahl); color: var(--auf-wahl); font-weight: 620; }
+.schalter { width: 54px; height: 32px; border-radius: 6px; background: var(--platte2); box-shadow: inset 0 0 0 1.5px var(--rand); padding: 4px; flex: none; transition: background .15s; }
+.schalter i { display: block; width: 24px; height: 24px; border-radius: 4px; background: var(--rand); transition: transform .15s, background .15s; }
+.schalter[aria-checked='true'] { background: var(--licht); box-shadow: none; } .schalter[aria-checked='true'] i { transform: translateX(22px); background: var(--auf-licht); }
+
+/* --- Navigation --- */
+.nav { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 480px; display: flex; background: var(--platte); border-top: 3px solid var(--fuge); padding: 0 6px var(--unten); }
+.nav button { flex: 1; height: calc(var(--nav) - 3px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12.5px; font-weight: 540; color: var(--tinte2); position: relative; }
+.nav button span { width: 46px; height: 29px; display: grid; place-items: center; border-radius: 5px; }
+.nav button[aria-current='page'] { color: var(--tinte); } .nav button[aria-current='page'] span { background: var(--licht); color: var(--auf-licht); }
+.nav .punkt::after { content: ''; position: absolute; top: 8px; right: calc(50% - 22px); width: 9px; height: 9px; border-radius: 3px; background: var(--licht); box-shadow: 0 0 0 2px var(--platte); }
+
+/* --- Heute: das Bild mit der Uhr --- */
+.buehne { position: relative; color: var(--himmel, #fff); }
+.szene { display: block; width: 100%; height: auto; }
+.szene text { font-family: var(--schmal); font-variant-numeric: tabular-nums; }
+.uhr { position: absolute; left: 20px; top: calc(var(--oben) + 20px); }
+.uhr .datum { font-size: 16px; font-weight: 520; opacity: .86; }
+.ziffern { font-family: var(--schmal); font-weight: 600; font-size: 88px; line-height: .92; letter-spacing: -.045em; font-variant-numeric: tabular-nums; margin: 6px 0 5px -4px; display: flex; align-items: baseline; }
+.ziffern i { font-style: normal; font-size: 34px; font-weight: 520; letter-spacing: -.02em; margin-left: 9px; opacity: .72; min-width: 1.2em; }
+.uhr p { font-size: 17px; font-weight: 540; line-height: 1.25; }
+.uhr .btn { margin-top: 12px; background: color-mix(in srgb, currentColor 17%, transparent); backdrop-filter: blur(5px); }
+.haus-knopf { position: absolute; right: 0; width: 38%; top: 30%; bottom: 16%; border-radius: 6px; }
+.glut { filter: drop-shadow(0 0 2.5px rgb(246 192 82 / .55)); }
+.neu { animation: angehen 1.6s steps(1) .3s both; }
+@keyframes angehen { 0%, 22%, 34%, 52% { opacity: 0; } 12%, 28%, 44%, 60%, 100% { opacity: 1; } }
+.welle { animation: treiben 9s ease-in-out infinite alternate; } .welle.zwei { animation-duration: 13s; animation-direction: alternate-reverse; } .spiegel { animation: treiben 7s ease-in-out infinite alternate; }
+@keyframes treiben { from { transform: translateX(-5px); } to { transform: translateX(6px); } }
+
+.jetzt { padding: 20px 20px 22px; position: relative; }
+.jetzt h2 { font-size: 33px; font-weight: 700; }
+.jetzt > p { color: var(--tinte2); font-size: 17px; margin: 3px 0 16px; }
+.jetzt .reihe .btn { padding: 0 17px; } .jetzt .reihe .btn.leise { padding: 0 8px; } .jetzt .reihe .btn.licht { min-width: 126px; padding: 0 20px; min-height: 54px; font-size: 18px; }
+.jetzt.nur-text > p { margin-bottom: 0; }
+
+/* --- Drei Fenster mit Zahlen --- */
+.fenster { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; background: var(--fuge); border-top: 3px solid var(--fuge); }
+.fenster button { background: var(--platte); padding: 14px 8px 15px 20px; text-align: left; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.fenster button + button { padding-left: 14px; }
+.fenster b { font: 650 25px/1.1 var(--schmal); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fenster small { font-size: 14px; line-height: 1.25; }
+
+/* --- Diagramme --- */
+.diagramm { display: block; width: 100%; height: auto; touch-action: pan-y; overflow: visible; }
+.diagramm text { font: 500 12.5px var(--schmal); fill: var(--tinte2); font-variant-numeric: tabular-nums; }
+.diagramm .stark { fill: var(--tinte); font-weight: 650; }
+.lesezeile { min-height: 24px; font-size: 15px; color: var(--tinte2); font-variant-numeric: tabular-nums; } .lesezeile b { color: var(--tinte); font-weight: 620; }
+.legende { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--tinte2); margin-top: 8px; } .legende span { display: inline-flex; align-items: center; gap: 7px; } .legende i { width: 14px; height: 10px; border-radius: 2px; background: currentColor; } .legende i.strich { height: 3px; } .legende i.punkt { width: 9px; height: 9px; border-radius: 50%; }
+.riesig { font: 650 66px/.95 var(--schmal); font-variant-numeric: tabular-nums; letter-spacing: -.01em; } .riesig small { font: 550 24px var(--schmal); margin-left: 6px; }
+.unterzeile { color: var(--tinte2); font-size: 17px; margin-top: 5px; }
+
+/* --- Leiter (Aufstehziel, Etappen) --- */
+.leiter { display: flex; gap: 3px; margin: 12px 0 8px; } .leiter i { flex: 1; height: 26px; background: var(--platte2); border-radius: 3px; display: flex; overflow: hidden; } .leiter i u { background: var(--licht); height: 100%; } .leiter i.fertig { background: var(--licht); }
+.leiter-text { display: flex; justify-content: space-between; font-family: var(--schmal); color: var(--tinte2); font-variant-numeric: tabular-nums; }
+.balken { height: 14px; background: var(--platte2); border-radius: 3px; overflow: hidden; margin: 10px 0 8px; } .balken i { display: block; height: 100%; background: var(--see); } .balken i.licht { background: var(--marke); }
+
+/* --- Kacheln fürs Essen --- */
+.kacheln { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kacheln button { background: var(--platte2); border-radius: 6px; min-height: 62px; padding: 9px 13px; text-align: left; display: flex; flex-direction: column; justify-content: center; line-height: 1.2; }
+.kacheln button b { font-weight: 570; } .kacheln button:active { background: var(--licht); color: var(--auf-licht); } .kacheln button:active small { color: inherit; }
+
+/* --- Blätter von unten --- */
+.dunkel-hinten { position: fixed; z-index: 10; inset: 0; background: var(--schleier); display: flex; align-items: flex-end; justify-content: center; animation: schleier .18s; }
+.blatt { width: 100%; max-width: 480px; max-height: calc(100dvh - var(--oben) - 18px); background: var(--platte); border-radius: 10px 10px 0 0; display: flex; flex-direction: column; animation: hoch .24s cubic-bezier(.2, .8, .3, 1); } .blatt.voll { height: calc(100dvh - var(--oben) - 18px); }
+.blatt > header { display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 8px 20px; touch-action: none; } .blatt > header h2 { font-size: 26px; }
+.blatt .inhalt { overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px calc(24px + var(--unten)); display: flex; flex-direction: column; gap: 16px; } .blatt .inhalt > * { flex-shrink: 0; }
+.blatt h3 { font-size: 19px; margin-top: 6px; }
+@keyframes hoch { from { transform: translateY(60%); } } @keyframes schleier { from { opacity: 0; } }
+.fehler { background: color-mix(in srgb, var(--warn) 14%, var(--platte)); border-left: 4px solid var(--warn); padding: 11px 14px; border-radius: 4px; }
+.hinweis { background: var(--platte2); padding: 12px 14px; border-radius: 6px; font-size: 15.5px; } .hinweis + .hinweis { margin-top: -6px; }
+.schritte { padding-left: 0; list-style: none; counter-reset: s; display: flex; flex-direction: column; gap: 14px; } .schritte li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 4px 12px; align-items: start; } .schritte li::before { content: counter(s); font: 650 18px/30px var(--schmal); width: 30px; height: 30px; text-align: center; background: var(--platte2); border-radius: 5px; } .schritte li > * { grid-column: 2; } .schritte li > :first-child { padding-top: 3px; }
+.text { user-select: text; -webkit-user-select: text; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* --- Waage --- */
+.waage-anzeige { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 236px; text-align: center; gap: 8px; }
+.waage-anzeige .riesig { font-size: 104px; } .waage-anzeige.lebt .riesig { opacity: .55; } .waage-anzeige p:not(.riesig) { font-size: 18px; color: var(--tinte2); max-width: 19em; }
+.fuesse { width: 104px; height: 104px; border-radius: 14px; background: var(--platte2); display: grid; place-items: center; animation: atmen 1.8s ease-in-out infinite alternate; } @keyframes atmen { to { box-shadow: 0 0 0 12px color-mix(in srgb, var(--licht) 22%, transparent); } }
+
+/* --- Meldung --- */
+.meldung-platz { position: fixed; z-index: 20; left: 0; right: 0; bottom: calc(var(--nav) + var(--unten) + 12px); display: flex; justify-content: center; padding: 0 14px; pointer-events: none; }
+.meldung { pointer-events: auto; background: var(--tinte); color: var(--grund); border-radius: 6px; padding: 6px 8px 6px 16px; min-height: 50px; display: flex; align-items: center; gap: 12px; max-width: 452px; animation: hoch .2s; box-shadow: 0 6px 20px rgb(0 0 0 / .28); } .meldung button { min-height: 40px; padding: 0 12px; font-weight: 640; text-decoration: underline; text-underline-offset: 3px; }
+
+.gesperrt .meldung-platz { bottom: auto; top: calc(var(--oben) + 12px); }
+
+@media (max-width: 374px) { .ziffern { font-size: 76px; } .fenster b { font-size: 22px; } .btn { padding: 0 15px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.band { padding: 12px 20px 16px; } .band .diagramm { width: calc(100% + 40px); margin: 0 -20px; }
+.danach { display: flex; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; font-size: 15.5px; color: var(--tinte2); } .danach b { color: var(--tinte); font-size: 17px; font-weight: 640; }
+.legende em { font-style: normal; color: var(--tinte2); } .legende i.punktiert { background: none; border-top: 2px dotted currentColor; height: 0; }
+.link { font-weight: 620; text-decoration: underline; text-underline-offset: 3px; padding: 6px 4px; margin: -6px 0; color: var(--tinte); }
+.werte { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; font-size: 14px; color: var(--tinte2); } .werte span { display: flex; flex-direction: column; } .werte b { font-size: 23px; font-weight: 650; color: var(--tinte); line-height: 1.15; }
+.tagwahl { display: flex; align-items: center; justify-content: space-between; margin: -12px -12px 4px; font-weight: 560; } .tagwahl .btn:disabled { opacity: .25; }
+.kasten { width: 30px; height: 30px; border-radius: 5px; box-shadow: inset 0 0 0 2px var(--rand); flex: none; display: grid; place-items: center; } .kasten.an { background: var(--licht); color: var(--auf-licht); box-shadow: none; }
+.erledigt > span { text-decoration: line-through; opacity: .6; }
+img.gross { width: 100%; max-height: 260px; object-fit: cover; border-radius: 6px; display: block; }
+.mitte { text-align: center; padding: 8px 0 2px; } .mitte .riesig { font-size: 84px; } .balken.gross { height: 20px; margin: 0; }
+.reihe.unten { align-items: flex-end; flex-wrap: nowrap; } .reihe.unten .feld { flex: 1; }
+.lauf { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 19px; min-height: 290px; justify-content: center; } .lauf .riesig { font-size: 120px; } .riesig.blass { opacity: .45; }
+ul.liste { list-style: none; padding: 0; } label.btn { cursor: pointer; }
+.stapel { display: flex; flex-direction: column; gap: 16px; } .uebung { display: flex; flex-direction: column; gap: 12px; border-bottom: 3px solid var(--fuge); padding-bottom: 16px; } .uebung .btn.leise { align-self: flex-start; }
+.start .ziffern { letter-spacing: -.02em; } .start main { padding: 0; } .start .platte { padding-bottom: 32px; } .start .uhr p { max-width: 11em; }

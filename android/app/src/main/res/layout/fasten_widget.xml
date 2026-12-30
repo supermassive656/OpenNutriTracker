@@ -14,7 +14,7 @@
     <Chronometer android:id="@+id/w_uhr" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:textColor="#EEF3F5" android:textSize="26sp" android:fontFamily="sans-serif-condensed-medium" android:visibility="gone" />
     <TextView android:id="@+id/w_gross" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:text="\u041c\u043e\u0440\u0435" android:textColor="#EEF3F5" android:textSize="20sp" android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-condensed-medium" />
+        android:text="Panelka" android:textColor="#EEF3F5" android:textSize="20sp" android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-condensed-medium" />
     <ProgressBar android:id="@+id/w_balken" style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="4dp"
         android:progressDrawable="@drawable/widget_balken" android:visibility="gone" />

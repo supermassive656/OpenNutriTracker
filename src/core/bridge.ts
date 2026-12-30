@@ -62,18 +62,18 @@ export function applyPatch(s: State, patch: unknown, today: string): State {
   const out = merge(s, p) as unknown as Record<string, unknown>;
   for (const [k, add] of Object.entries(lists)) {
     const have = (s as unknown as Record<string, unknown[]>)[k] ?? [];
-    const id = (x: unknown) => { const o = x as Record<string, unknown>; return String(k === 'sleep' ? o.wake : k === 'fasts' ? o.start : k === 'foods' || k === 'notes' ? o.id : o.t); };
+    const id = (x: unknown) => { const o = x as Record<string, unknown>; return String(k === 'sleep' ? o.wake : k === 'fasts' ? o.start : k === 'foods' || k === 'notes' || k === 'meals' ? (o.id ?? o.t) : o.t); };
     const m = new Map(have.map((x) => [id(x), x]));
-    for (const x of add) m.set(id(x), k === 'foods' ? { ...(m.get(id(x)) as object | undefined), ...(x as object) } : x);
+    for (const x of add) m.set(id(x), k === 'foods' || k === 'meals' ? { ...(m.get(id(x)) as object | undefined), ...(x as object) } : x);
     out[k] = [...m.values()];
   }
   return hydrate(out, today);
 }
 
-/** Nimmt JSON, "more1:"-Code oder Text mit einem JSON-Block darin. */
+/** Nimmt JSON, "panelka1:"-Code oder Text mit einem JSON-Block darin. */
 export function readPatch(text: string): unknown {
   let t = text.trim().replace(/^\uFEFF/, '');
-  const code = /more1:([A-Za-z0-9+/=_-]+)/.exec(t);
+  const code = /panelka1:([A-Za-z0-9+/=_-]+)/.exec(t);
   if (code) {
     const b = atob(code[1]!.replace(/-/g, '+').replace(/_/g, '/'));
     t = new TextDecoder().decode(Uint8Array.from(b, (c) => c.charCodeAt(0)));
