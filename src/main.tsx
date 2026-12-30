@@ -13,7 +13,7 @@ if (q.get('t')) setClock(q.get('t')!); // nur für Vorschau und Tests
 appReady();
 void applyUpdate().then((reloading) => (reloading ? new Promise<void>(() => {}) : start())).then(() => {
   render(<AppView />, document.getElementById('app')!);
-  setInterval(tick, 1000);
+  setInterval(() => { if (!document.hidden) tick(); }, 1000); // im Hintergrund ruht alles
   if (state.value.ready) resume();
 });
 
