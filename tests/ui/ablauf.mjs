@@ -53,6 +53,27 @@ await page.getByRole('navigation').getByRole('button', { name: 'Gewicht' }).clic
 await page.getByRole('navigation').getByRole('button', { name: 'Mehr' }).click(); await btn('Sichern und laden').click(); await page.locator('textarea').fill('Hallo'); await btn('Übernehmen').click(); assert.match(await page.locator('.fehler').innerText(), /nichts anfangen/); const same = await st(); assert.equal(same.meals.length, s.meals.length); ok(`Unsinn wird abgelehnt: „${await page.locator('.fehler').innerText()}“`);
 await page.keyboard.press('Escape'); assert.equal(await page.locator('[role=dialog]').count(), 0);
 
+// Nachrichten von Claude: Sie kommen bei jedem Öffnen, auch wenn der letzte Abgleich erst eine Minute her ist
+{
+  const files = new Map([['app/stand.json', '{}'], ['claude/post.json', JSON.stringify({ post: [{ id: 'p1', at: '2027-01-01T11:00:00+01:00', text: 'Probe mit Änderung', patch: { plan: { dinner: '17:45' } } }, { id: 'p2', at: '2027-01-01T11:00:00+01:00', text: 'Probe ohne Änderung' }] })]]); let puts = 0, gets = 0;
+  await page.route('https://api.github.com/**', async (r) => {
+    const p = new URL(r.request().url()).pathname.replace('/repos/a/b', '').replace('/contents/', ''), h = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: h });
+    if (r.request().method() === 'PUT') { puts++; files.set(p, Buffer.from(JSON.parse(r.request().postData()).content, 'base64').toString()); return r.fulfill({ status: 200, headers: h, json: { content: { sha: 's' + puts } } }); }
+    if (p === '') return r.fulfill({ status: 200, headers: h, json: { private: true } });
+    gets++; return files.has(p) ? r.fulfill({ status: 200, headers: h, json: { content: Buffer.from(files.get(p)).toString('base64'), encoding: 'base64', sha: 's0' } }) : r.fulfill({ status: 404, headers: h, json: {} });
+  });
+  const mit = (x) => page.evaluate((min) => { for (const k of ['stand-a.json', 'stand-b.json']) { const d = JSON.parse(localStorage.getItem(k) ?? 'null'); if (d) { d.state.sync = { repo: 'a/b', token: 'x', seen: d.state.sync?.seen ?? [], took: d.state.sync?.took, last: new Date(Date.now() - min * 6e4).toISOString() }; localStorage.setItem(k, JSON.stringify(d)); } } }, x);
+  await page.waitForTimeout(450); await mit(1); await at('2027-01-01T11:20:00');
+  const karten = page.getByRole('region', { name: 'Nachricht von Claude' }); await karten.first().waitFor({ timeout: 4000 }); assert.equal(await karten.count(), 2); assert.equal(puts, 0);
+  await karten.first().getByRole('button', { name: 'Übernehmen' }).click(); await karten.first().getByRole('button', { name: 'Gelesen' }).click(); s = await st();
+  assert.equal(s.plan.dinner, '17:45'); assert.deepEqual(s.sync.seen, ['p1', 'p2']); assert.deepEqual(s.sync.took, ['p1']); assert.equal(await karten.count(), 0);
+  await mit(1); await at('2027-01-01T11:21:00'); await page.waitForTimeout(500); assert.equal(await karten.count(), 0);
+  await mit(31); await at('2027-01-01T11:52:00'); await page.waitForTimeout(900); assert.equal(puts, 1); const abgelegt = JSON.parse(files.get('app/stand.json')); assert.deepEqual(abgelegt.post, { gelesen: ['p1', 'p2'], uebernommen: ['p1'] }); assert.ok(!files.get('app/stand.json').includes('"token"'));
+  await page.evaluate(() => { for (const k of ['stand-a.json', 'stand-b.json']) { const d = JSON.parse(localStorage.getItem(k) ?? 'null'); if (d) { d.state.sync = { repo: '', seen: [] }; localStorage.setItem(k, JSON.stringify(d)); } } }); await page.unroute('https://api.github.com/**'); await at('2027-01-01T12:00:00');
+  ok(`Nachrichten kommen bei jedem Öffnen (${gets} Abfragen), Übernehmen und Gelesen werden zurückgemeldet`);
+}
+
 // Kleine und breite Bildschirme, große Schrift
 for (const [w, h] of [[360, 640], [430, 932], [820, 1180]]) { await page.setViewportSize({ width: w, height: h }); for (const t of ['Heute', 'Gewicht', 'Essen', 'Schlaf', 'Mehr']) { await page.getByRole('navigation').getByRole('button', { name: t }).click(); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${t} läuft bei ${w} über`); } }
 ok('Nichts läuft seitlich über, von 360 bis 820 Pixel');

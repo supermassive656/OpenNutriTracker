@@ -53,8 +53,10 @@ async function read(cfg: SyncCfg, path: string, f: typeof fetch): Promise<{ text
 
 let sha: string | null = null;
 
-export async function push(cfg: SyncCfg, s: State, now = new Date(), f: typeof fetch = fetch): Promise<void> {
-  const body = JSON.stringify({ at: now.toISOString(), state: shareable(s) }, null, 1);
+/** `app` und `post` sagen Claude, welche Version läuft und welche Nachrichten gelesen oder übernommen sind. */
+export async function push(cfg: SyncCfg, s: State, now = new Date(), f: typeof fetch = fetch, app = ''): Promise<void> {
+  const post = { gelesen: s.sync.seen.filter((x) => !x.startsWith('neu-')), uebernommen: s.sync.took ?? [] };
+  const body = JSON.stringify({ at: now.toISOString(), app, post, state: shareable(s) }, null, 1);
   for (let i = 0; i < 2; i++) {
     if (sha == null) {
       const r = await call(cfg, `/contents/${FILE}${ref(cfg)}`, {}, f);

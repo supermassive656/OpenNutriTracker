@@ -57,6 +57,10 @@ describe('privates Repo', () => {
     expect((await restore(cfg, h.f) as State).weights[0]!.kg).toBe(88);
     expect(Buffer.from(h.files[FILE]!.c, 'base64').toString()).not.toContain('geheim');
   });
+  it('sagt, welche Version läuft und welche Nachrichten gelesen sind', async () => {
+    const h = hub(), x = s(); x.sync.seen = ['neu-1.0.15', 'a', 'b']; x.sync.took = ['b']; await push(cfg, x, new Date(), h.f, '1.0.16');
+    expect(JSON.parse(Buffer.from(h.files[FILE]!.c, 'base64').toString())).toMatchObject({ app: '1.0.16', post: { gelesen: ['a', 'b'], uebernommen: ['b'] } });
+  });
   it('löst einen Konflikt durch neues Lesen', async () => {
     const h = hub({ files: { [FILE]: '{}' }, conflictOnce: true }); await push(cfg, s(), new Date(), h.f);
     expect(Buffer.from(h.files[FILE]!.c, 'base64').toString()).toContain('"kg": 88');

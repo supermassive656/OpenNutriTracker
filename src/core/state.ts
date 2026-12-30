@@ -77,7 +77,7 @@ export interface State {
   diag?: { at: string; ok: boolean; lines: string[] }; // letzter Ablauf an der Waage, ohne Schlüssel
   reminders: Reminders;
   health: { on: boolean; last?: string; ignore?: string[] }; // ignore: dort gelesen, hier gelöscht
-  sync: { repo: string; token?: string; branch?: string; last?: string; seen: string[]; error?: string };
+  sync: { repo: string; token?: string; branch?: string; last?: string; seen: string[]; took?: string[]; error?: string };
   focus?: { text: string; since: string; done?: string }; // der eine Schritt für diese Woche
   theme: 'auto' | 'hell' | 'dunkel';
   exported?: string;

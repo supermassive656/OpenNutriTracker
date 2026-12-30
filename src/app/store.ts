@@ -30,7 +30,7 @@ export const now = signal(nowDate());                       // jede Minute
 export const today = computed(() => dayKey(now.value));
 export function tick() {
   const d = nowDate(); sec.value = d;
-  if (Math.floor(d.getTime() / MIN) !== Math.floor(now.value.getTime() / MIN)) now.value = d;
+  if (Math.floor(d.getTime() / MIN) !== Math.floor(now.value.getTime() / MIN)) { now.value = d; void doInbox(5 * MIN); }
 }
 
 // --- Oberfläche --------------------------------------------------------
@@ -224,6 +224,15 @@ export function importAny(text: string): string {
 // --- Abgleich, Health Connect, Updates ----------------------------------
 export const syncing = signal(false);
 let checked = ''; // Repo, das in dieser Sitzung als privat bestätigt ist
+let boxAt = 0;
+function sortBox(box: Letter[]) { boxAt = Date.now(); letters.value = [...letters.value.filter((l) => l.id.startsWith('neu-')), ...box.filter((l) => !state.value.sync.seen.includes(l.id))]; }
+/** Sieht nur nach Nachrichten, ohne den Stand abzulegen. Eine kleine Anfrage, also bei jedem Öffnen. */
+export async function doInbox(gap: number): Promise<void> {
+  const { repo, token, branch } = state.value.sync;
+  if (!repo || !token || syncing.value || Date.now() - boxAt < gap) return;
+  boxAt = Date.now();
+  try { sortBox(await fetchLetters({ repo, token, branch }, http)); } catch { /* was fehlt, meldet der nächste Abgleich */ }
+}
 export async function doSync(o: { loud?: boolean } = {}): Promise<boolean> {
   const { repo, token, branch } = state.value.sync;
   if (!repo || !token || syncing.value) return false;
@@ -232,10 +241,10 @@ export async function doSync(o: { loud?: boolean } = {}): Promise<boolean> {
     const cfg = { repo, token, branch };
     // Vor dem ersten Ablegen jedes Mal: Ist das Repo noch privat? Sonst geht nichts raus.
     if (checked !== repo) { await check(cfg, http); checked = repo; }
-    await push(cfg, state.value, nowDate(), http);
+    await push(cfg, state.value, nowDate(), http, VERSION);
     const box = await fetchLetters(cfg, http);
     batch(() => {
-      letters.value = [...letters.value.filter((l) => l.id.startsWith('neu-')), ...box.filter((l) => !state.value.sync.seen.includes(l.id))];
+      sortBox(box);
       set((s) => ({ ...s, sync: { ...s.sync, last: nowDate().toISOString(), error: undefined } }), { quiet: true });
     });
     if (o.loud) say('Abgeglichen.');
@@ -251,7 +260,7 @@ export function letterDone(l: Letter, take: boolean) {
   const before = state.value;
   try {
     const next = take && l.patch ? applyPatch(before, l.patch, today.value) : before;
-    set(() => ({ ...next, sync: { ...next.sync, seen: [...next.sync.seen.slice(-200), l.id] } }));
+    set(() => ({ ...next, sync: { ...next.sync, seen: [...next.sync.seen.slice(-200), l.id], ...(take && l.patch ? { took: [...(next.sync.took ?? []).slice(-200), l.id] } : {}) } }));
     letters.value = letters.value.filter((x) => x.id !== l.id);
     if (take && l.patch) say('Übernommen.', () => { set(() => before); letters.value = [l, ...letters.value]; toast.value = null; });
   } catch (e) { say(msg(e)); }
@@ -300,7 +309,9 @@ function whatsNew() {
 export function resume() {
   // Nach einer längeren Pause ist der richtige Moment für eine neue Version.
   if (updateInfo.value.kind === 'bereit' && !sheet.value && Date.now() - leftAt > 5 * MIN) { void applyUpdate(); return; }
-  tick(); whatsNew(); void doHealth(); if (state.value.sync.token && Date.now() - Date.parse(state.value.sync.last ?? '1970-01-01') > 30 * MIN) void doSync(); void doUpdate(); afterwards(); }
+  tick(); whatsNew(); void doHealth(); void doUpdate(); afterwards();
+  if (Date.now() - Date.parse(state.value.sync.last ?? '1970-01-01') > 30 * MIN) void doSync(); else void doInbox(15_000);
+}
 export function pause() {
   leftAt = Date.now();
   if (saveT) void flush(); if (syncT && state.value.sync.token) { syncT = undefined; void doSync(); } }
