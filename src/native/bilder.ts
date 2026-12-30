@@ -24,7 +24,11 @@ export async function ladeAlbum(): Promise<Album | null> {
     if (!native) return null;
     const l = await liste(), p = l?.dateien['paket.json']; if (!l || !p) return null;
     const paket = JSON.parse(new TextDecoder().decode(bytes(await lies(ort('paket.json', p), false)))) as Paket;
-    return paket.v === 3 ? { paket, bild: async (d) => { const s = l.dateien[d]; if (!s) throw new Error(`${d} fehlt`); return bitmap(new Blob([bytes(await lies(ort(d, s), false))])); } } : null;
+    return paket.v === 3 ? { paket, bild: async (d) => {
+      const s = l.dateien[d]; if (!s) throw new Error(`${d} fehlt`); const path = ort(d, s);
+      // Eine kaputte Datei wird weggeworfen, der nächste Abgleich holt sie neu
+      try { return await bitmap(new Blob([bytes(await lies(path, false))])); } catch (e) { for (const x of [path, LISTE]) await Filesystem.deleteFile({ path: x, directory: Directory.Data }).catch(() => undefined); throw e; }
+    } } : null;
   } catch { return null; }
 }
 
