@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { KLAR, stimmung } from '../src/core/stimmung';
+import type { Album, Bild } from '../src/core/stimmung';
 import { wach, wetter } from '../src/core/wetter';
-import { jahreszeit, nachtanteil, wahl } from '../src/core/jahr';
-import type { Jahr, Saison } from '../src/core/jahr';
+import { jahreszeit, wahl } from '../src/core/jahr';
+import type { Jahr, Lauf, Saison } from '../src/core/jahr';
+import { blickmatrix, lies, ort, schnuppen, sternzeit } from '../src/core/sterne';
 import { fenster } from '../src/core/trend';
 import { defaults } from '../src/core/state';
 import type { State } from '../src/core/state';
@@ -24,21 +26,28 @@ describe('Fenster im Foto', () => {
   });
 });
 
+const bild = (n: number, text: number[], f = 0.5): Bild => ({ datei: 'd', himmel: 'h', farben: [[f, f, f], [f, f, f], [f, f, f]], text, nacht: n, gold: 0, frei: '' });
+const L = (ab: number, ...k: [number, string[]][]): Lauf => ({ ab, frueh: k, spaet: k });
+const AL: Album = {
+  bilder: { nacht: bild(1, [0.002, 0.004, 0.01, 0.02], 0.005), abend: bild(0.45, [0.12, 0.15, 0.17, 0.19], 0.2), abend2: bild(0.45, [0.1, 0.1, 0.1, 0.1], 0.2), tag: bild(0, [0.3, 0.4, 0.5, 0.6]), grau: bild(0.1, [0.35, 0.4, 0.4, 0.4]) },
+  saisons: [{ id: 'winter', laeufe: [L(0, [-8, ['nacht']], [-2, ['abend', 'abend2']], [6, ['tag']]), L(0.6, [-8, ['nacht']], [0, ['grau']])] }, { id: 'sommer', laeufe: [L(0, [-8, ['nacht']], [6, ['tag']])] }], jahr: [['winter', '12-01'], ['sommer', '06-01']],
+};
 describe('Licht nach der Sonne', () => {
-  it('Nacht dunkel mit Sternen und Laternen, Tag hell ohne', () => {
-    const n = stimmung(um('23:00'), KLAR), t = stimmung(um('12:30'), KLAR);
-    expect(lum(n.oben)).toBeLessThan(0.01); expect(n.sterne).toBeGreaterThan(0.8); expect(n.lampen).toBe(1); expect(n.dunkel).toBe(1);
-    expect(lum(t.oben)).toBeGreaterThan(0.2); expect(t.sterne).toBe(0); expect(t.lampen).toBe(0); expect(t.dunkel).toBe(0); expect(lum(t.land)).toBeGreaterThan(0.6);
+  it('Nacht dunkel mit Sternen und heller Schrift, Tag ohne Sterne mit dunkler Schrift', () => {
+    const n = stimmung(AL, um('23:00'), KLAR), t = stimmung(AL, um('12:30'), KLAR);
+    expect(n).toMatchObject({ dunkel: 1, hell: false, moewen: 0 }); expect(n.sterne).toBeGreaterThan(0.9); expect(n.schnuppen).toBeGreaterThan(0.5); expect(t).toMatchObject({ dunkel: 0, sterne: 0, schnuppen: 0, hell: true, moewen: 1 });
   });
   it('über den ganzen Tag ohne Sprünge', () => {
-    let v = stimmung(um('00:00'), KLAR);
-    for (let m = 2; m < 1440; m += 2) { const s = stimmung(new Date(um('00:00').getTime() + m * 60_000), KLAR); for (const k of ['oben', 'mitte', 'unten', 'land'] as const) expect(Math.abs(lum(s[k]) - lum(v[k])), `${k} bei ${m}`).toBeLessThan(0.03); v = s; }
+    let v = stimmung(AL, um('00:40'), KLAR);
+    for (let m = 42; m < 1440; m += 2) { const s = stimmung(AL, new Date(um('00:00').getTime() + m * 60_000), KLAR); for (const k of ['oben', 'mitte', 'unten'] as const) expect(Math.abs(lum(s[k]) - lum(v[k])), `${k} bei ${m}`).toBeLessThan(0.03); expect(Math.abs(s.dunkel - v.dunkel)).toBeLessThan(0.1); v = s; }
   });
+  it('die Schrift hat immer genug Kontrast', () => { for (let m = 0; m < 1440; m += 5) { const s = stimmung(AL, new Date(um('00:00').getTime() + m * 60_000), KLAR), a = AL.bilder[s.wahl.a]!, b = AL.bilder[s.wahl.b]!; for (let i = 0; i < 4; i++) { const x = a.text[i]! * (1 - s.wahl.mix) + b.text[i]! * s.wahl.mix; expect(s.hell ? (x + 0.05) / 0.067 : 0.95 / (x + 0.05), `${m} Minuten, Stelle ${i}`).toBeGreaterThan(3); } } });
   it('alle Werte bleiben endlich und nicht negativ, bei jedem Wetter', () => {
     for (const w of [KLAR, { ...KLAR, nebel: 1, wolken: 1 }, { ...KLAR, regen: 1, wolken: 1 }, { ...KLAR, schnee: 1 }]) for (let e = -40; e <= 65; e += 2.5) for (const f of [true, false]) {
-      const s = stimmung(um('12:00'), w, e, f); for (const x of Object.values(s).flat()) { expect(Number.isFinite(x)).toBe(true); expect(x as number === s.elev ? 0 : (x as number)).toBeGreaterThanOrEqual(0); }
+      const s = stimmung(AL, um('12:00'), w, e, f); for (const [k, x] of Object.entries(s)) if (typeof x === 'number' && k !== 'elev') { expect(Number.isFinite(x), k).toBe(true); expect(x, k).toBeGreaterThanOrEqual(0); }
     }
   });
+  it('Regen und Schnee holen den grauen Himmel, Nebel und Regen löschen die Sterne', () => { expect(stimmung(AL, um('12:30'), { ...KLAR, regen: 0.6 }).wahl.a).toBe('grau'); expect(stimmung(AL, um('12:30'), { ...KLAR, schnee: 0.6 }).wahl.a).toBe('grau'); expect(stimmung(AL, um('23:00'), { ...KLAR, regen: 1 }).sterne).toBe(0); });
 });
 
 describe('Wetter aus dem Tag', () => {
@@ -62,24 +71,22 @@ describe('Wetter aus dem Tag', () => {
   it('Nachbarn gehen nachts schlafen', () => { expect(wach(20, 1)).toBeGreaterThan(wach(23.5, 1)); expect(wach(23.5, 1)).toBeGreaterThan(wach(2.5, 1)); expect(wach(13, 0)).toBe(0); });
 });
 
-describe('Jahreszeiten', () => {
+describe('Jahreszeiten und Keyframes', () => {
   const J: Jahr = [['winter', '12-01'], ['fruehling', '03-15'], ['sommer', '06-01'], ['herbst', '09-20']];
-  it('richtige Platte am Tag, auch über Neujahr', () => { for (const [d, id] of [['2026-12-30', 'winter'], ['2027-01-10', 'winter'], ['2027-04-20', 'fruehling'], ['2027-07-01', 'sommer'], ['2027-10-30', 'herbst']] as const) expect(jahreszeit(J, new Date(`${d}T12:00:00`)).a).toBe(id); });
-  it('blendet in den letzten zwölf Tagen ein und springt nicht', () => {
-    expect(jahreszeit(J, new Date('2027-05-10T12:00:00')).mix).toBe(0); expect(jahreszeit(J, new Date('2027-05-26T12:00:00'))).toMatchObject({ a: 'fruehling', b: 'sommer' }); expect(jahreszeit(J, new Date('2027-05-26T12:00:00')).mix).toBeCloseTo(0.5, 5); expect(jahreszeit(J, new Date('2027-05-31T12:00:00')).mix).toBeGreaterThan(0.9); expect(jahreszeit(J, new Date('2027-06-01T12:00:00'))).toMatchObject({ a: 'sommer', mix: 0 });
-  });
-  it('mit nur einem Bild gilt es das ganze Jahr', () => expect(jahreszeit([['schnee', '01-01']], new Date('2027-08-08T12:00:00'))).toEqual({ a: 'schnee', b: 'schnee', mix: 0 }));
+  it('richtige Jahreszeit am Tag, auch über Neujahr, Wechsel am Stichtag', () => { for (const [d, id] of [['2026-12-30', 'winter'], ['2027-01-10', 'winter'], ['2027-03-14', 'winter'], ['2027-03-15', 'fruehling'], ['2027-07-01', 'sommer'], ['2027-10-30', 'herbst']] as const) expect(jahreszeit(J, new Date(`${d}T12:00:00`))).toBe(id); expect(jahreszeit([['schnee', '05-01']], new Date('2027-01-01T12:00:00'))).toBe('schnee'); });
+  const S: Saison[] = [{ id: 'winter', laeufe: [{ ab: 0, frueh: [[-8, ['n1', 'n2']], [0, ['m']], [8, ['t']]], spaet: [[-8, ['n1', 'n2']], [-2, ['a1', 'a2', 'a3']], [8, ['t']]] }] }], w = (t: string, e: number, frueh: boolean) => wahl(S, [['winter', '12-01']], new Date(t), e, 0, frueh);
+  it('auf dem Keyframe genau das Bild, dazwischen beide', () => { expect(w('2027-01-10T08:30', 0, true)).toEqual({ a: 'm', b: 't', mix: 0 }); expect(w('2027-01-10T09:00', 4, true)).toEqual({ a: 'm', b: 't', mix: 0.5 }); expect(w('2027-01-10T12:00', 15, true)).toEqual({ a: 't', b: 't', mix: 0 }); });
+  it('jeden Abend ein anderes Bild als am Abend davor', () => { let v = ''; for (let i = 1; i < 30; i++) { const x = w(`2027-01-${String(i).padStart(2, '0')}T17:00`, -2, false).a; expect(x).not.toBe(v); v = x; } });
+  it('die Nacht behält ihr Bild über Mitternacht bis zum Morgen', () => { const a = w('2027-01-10T23:00', -40, false).a; expect(w('2027-01-11T00:20', -50, false).a).toBe(a); expect(w('2027-01-11T01:00', -50, true).a).toBe(a); expect(w('2027-01-11T23:00', -40, false).a).not.toBe(a); });
 });
 
-describe('Tagbild und Nachtbild', () => {
-  const bild = (datei: string) => ({ datei, maske: `${datei}-m`, himmel: [] }), J: Jahr = [['winter', '12-01'], ['sommer', '06-01']], P: Saison[] = [{ id: 'winter', tag: bild('wt'), nacht: bild('wn') }, { id: 'sommer', tag: bild('st') }];
-  const w = (tag: string, elev: number) => { const x = wahl(P, J, new Date(`${tag}T12:00:00`), elev); return { ...x, a: x.a.datei, b: x.b.datei }; };
-  it('der Übergang läuft mit der Sonne, ohne Sprung', () => { expect(nachtanteil(10)).toBe(0); expect(nachtanteil(-1.5)).toBe(0); expect(nachtanteil(-8)).toBe(1); expect(nachtanteil(-40)).toBe(1); for (let e = 5; e > -12; e -= 0.1) expect(Math.abs(nachtanteil(e) - nachtanteil(e - 0.1))).toBeLessThan(0.03); });
-  it('am Tag das Tagbild, in der Dämmerung beide, nachts das Nachtbild', () => {
-    expect(w('2027-01-10', 12)).toEqual({ a: 'wt', b: 'wt', mix: 0, eigen: [0, 0], lampen: [0, 0] }); expect(w('2027-01-10', -4.75)).toEqual({ a: 'wt', b: 'wn', mix: 0.5, eigen: [0, 1], lampen: [0, 0] }); expect(w('2027-01-10', -20)).toEqual({ a: 'wn', b: 'wn', mix: 0, eigen: [1, 1], lampen: [0, 0] });
-  });
-  it('ohne Nachtbild wird die Nacht aus dem Tagbild gerechnet, samt Laternen', () => { for (const e of [12, -4, -20]) expect(w('2027-07-10', e)).toEqual({ a: 'st', b: 'st', mix: 0, eigen: [0, 0], lampen: [1, 1] }); });
-  it('Wechsel der Jahreszeit nachts: Nachtbild und gerechnete Nacht überblenden', () => { const x = w('2027-05-26', -20); expect(x).toMatchObject({ a: 'wn', b: 'st', eigen: [1, 0], lampen: [0, 1] }); expect(x.mix).toBeCloseTo(0.5, 5); });
+describe('Der echte Sternenhimmel', () => {
+  const alt = (y: number) => 2 * Math.atan(y * Math.PI / 360) * 180 / Math.PI, hoehe = (t: string, ra: number, de: number) => { const p = ort(blickmatrix(new Date(t), 0), ra, de)!; return [p[0], alt(p[1])] as const; };
+  it('Mitte Januar um 22:45 steht Beteigeuze im Süden, 47 Grad hoch, Sirius links darunter', () => { const [x, h] = hoehe('2027-01-14T22:45:00+01:00', 88.8, 7.4), [sx, sh] = hoehe('2027-01-14T22:45:00+01:00', 101.3, -16.7); expect(Math.abs(x)).toBeLessThan(5); expect(h).toBeCloseTo(47.4, 0); expect(sx).toBeLessThan(-8); expect(sh).toBeGreaterThan(20); expect(sh).toBeLessThan(24); });
+  it('Sterne wandern nach rechts, also nach Westen', () => expect(hoehe('2027-01-14T23:45:00+01:00', 88.8, 7.4)[0]).toBeGreaterThan(10));
+  it('Sternzeit läuft vier Minuten am Tag vor', () => { const a = sternzeit(new Date('2027-01-14T22:00:00Z')), b = sternzeit(new Date('2027-01-15T21:56:04Z')); expect(Math.abs(a - b)).toBeLessThan(0.05); });
+  it('liest die Sterndatei', () => { const b = new ArrayBuffer(6), v = new DataView(b); v.setUint16(0, 0, true); v.setInt16(2, 32767, true); v.setUint8(4, 50); v.setUint8(5, 40); const s = lies(b); expect(s.n).toBe(1); expect([...s.daten].map((x) => Math.round(x * 100) / 100)).toEqual([0, 0, 1, 0, 0]); });
+  it('in den Nächten der Perseiden fallen mehr Sternschnuppen', () => expect(schnuppen(new Date('2027-08-12T23:00'))).toBeGreaterThan(5 * schnuppen(new Date('2027-07-15T23:00'))));
 });
 
 describe('Bilder aus dem privaten Repo', () => {

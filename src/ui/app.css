@@ -191,8 +191,11 @@ ul.liste { list-style: none; padding: 0; } label.btn { cursor: pointer; }
 .foto { display: block; width: 100%; opacity: 0; transition: opacity .5s; background: #0b1722; } .foto.da { opacity: 1; }
 .mit-foto { background: #0b1722; } .mit-foto .haus-knopf { width: auto; left: 0; top: 52%; bottom: 0; border-radius: 0; }
 .mit-foto .uhr { text-shadow: 0 0 14px color-mix(in srgb, var(--himmel) 12%, transparent); }
-.bildprobe { position: relative; margin: 0 -20px; } .bildprobe .zahl { position: absolute; left: 20px; top: 16px; font-size: 44px; font-weight: 640; line-height: 1; color: #f1f5f6; text-shadow: 0 1px 10px rgb(0 0 0 / .45); }
+.bildprobe { position: relative; margin: 0 -20px; } .bildprobe .zahl { position: absolute; left: 20px; top: 16px; font-size: 44px; font-weight: 640; line-height: 1; color: var(--himmel, #f1f5f6); text-shadow: 0 0 14px color-mix(in srgb, var(--himmel) 12%, transparent); }
+.bildprobe .zahl small { display: block; margin-top: 6px; font-size: 17px; font-weight: 500; color: inherit; }
 .regler { width: 100%; height: 40px; margin: -4px 0; accent-color: var(--licht-tief); }
+.tagbalken { appearance: none; background: none; } .tagbalken::-webkit-slider-runnable-track { height: 22px; border-radius: 6px; background: linear-gradient(90deg, var(--tag)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tinte) 14%, transparent); }
+.tagbalken::-webkit-slider-thumb { appearance: none; width: 12px; height: 34px; margin-top: -6px; border-radius: 6px; background: var(--licht); border: 2px solid var(--flaeche, #fff); box-shadow: 0 1px 4px rgb(0 0 0 / .4); }
 .grund b { display: block; font-size: 18px; } .grund { color: var(--tinte2); } .grund b { color: var(--tinte); }
 
 /* --- Das Fastenbild --- */

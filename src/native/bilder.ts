@@ -1,4 +1,4 @@
-// Das Foto fürs Haus. Die Bilder liegen nie im öffentlichen Projekt, nur im privaten Repo und auf dem Handy.
+// Die Bilder vom Haus. Sie liegen nie im öffentlichen Projekt, nur im privaten Repo und auf dem Handy.
 // Neue Bilder brauchen kein Update der App: Sie holt sich, was sich geändert hat.
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import type { Paket } from '../ui/bild';
@@ -8,7 +8,7 @@ import { native } from './env';
 
 export interface Album { paket: Paket; bild: (datei: string) => Promise<ImageBitmap> }
 interface Liste { dateien: Record<string, string> } // Name -> Prüfsumme
-const DIR = 'bilder', LISTE = `${DIR}/liste.json`, ort = (name: string, sha: string) => `${DIR}/${sha.slice(0, 12)}-${name}`;
+const DIR = 'haus', LISTE = `${DIR}/liste.json`, ort = (name: string, sha: string) => `${DIR}/${sha.slice(0, 12)}-${name}`;
 /** In der Vorschau im Browser liegen die Bilder neben der Seite. */
 const web = () => (native ? null : document.querySelector('meta[name=bilder]')?.getAttribute('content') ?? null);
 
@@ -24,7 +24,7 @@ export async function ladeAlbum(): Promise<Album | null> {
     if (!native) return null;
     const l = await liste(), p = l?.dateien['paket.json']; if (!l || !p) return null;
     const paket = JSON.parse(new TextDecoder().decode(bytes(await lies(ort('paket.json', p), false)))) as Paket;
-    return paket.v === 2 ? { paket, bild: async (d) => { const s = l.dateien[d]; if (!s) throw new Error(`${d} fehlt`); return bitmap(new Blob([bytes(await lies(ort(d, s), false))])); } } : null;
+    return paket.v === 3 ? { paket, bild: async (d) => { const s = l.dateien[d]; if (!s) throw new Error(`${d} fehlt`); return bitmap(new Blob([bytes(await lies(ort(d, s), false))])); } } : null;
   } catch { return null; }
 }
 

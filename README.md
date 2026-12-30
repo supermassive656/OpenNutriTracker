@@ -23,4 +23,4 @@ npm ci && npm test && npm run dev
 Jeder Push auf `panelka` prüft, baut und legt die App unter „Releases" ab. Ändert sich etwas in `android/` oder an den Plugins, muss `native-version.txt` hochgezählt werden: Dann bietet die App eine neue APK an statt nur einer neuen Oberfläche.
 
 ## Herkunft und Lizenz
-GPL-3.0. Das Waagen-Protokoll stammt aus [openScale](https://github.com/oliexdev/openScale) und [hacs-huawei-scale](https://github.com/Peter-Maguire/hacs-huawei-scale), beide GPL-3.0. Lebensmitteldaten: [Open Food Facts](https://world.openfoodfacts.org), ODbL. Schrift: Sofia Sans, OFL. Kein Produkt von Huawei, Garmin, FDDB oder Zero.
+GPL-3.0. Das Waagen-Protokoll stammt aus [openScale](https://github.com/oliexdev/openScale) und [hacs-huawei-scale](https://github.com/Peter-Maguire/hacs-huawei-scale), beide GPL-3.0. Lebensmitteldaten: [Open Food Facts](https://world.openfoodfacts.org), ODbL. Schrift: Sofia Sans, OFL. Sterne: Hipparcos-Katalog in der Fassung von [d3-celestial](https://github.com/ofrohn/d3-celestial), © 2015 Olaf Frohn, BSD-3-Clause. Kein Produkt von Huawei, Garmin, FDDB oder Zero.

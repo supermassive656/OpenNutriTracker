@@ -113,8 +113,7 @@ export const licht = computed(() => {
 /** Licht und Wetter im Foto für diese Minute. `hell`: Darauf ist dunkle Schrift besser lesbar. */
 export const bildlicht = computed(() => {
   if (!album.value) return null;
-  const st = stimmung(now.value, wetter(state.value, now.value));
-  return { st, hell: 0.2126 * st.oben[0] + 0.7152 * st.oben[1] + 0.0722 * st.oben[2] > 0.17 };
+  const st = stimmung(album.value.paket, now.value, wetter(state.value, now.value)); return { st, hell: st.hell };
 });
 export const marks = computed(() => state.value.marks[today.value] ?? {});
 /** Die Muster-Suche. Rechnet nur neu, wenn sich die Daten geändert haben, nicht bei jedem Tipp. */

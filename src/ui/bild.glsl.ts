@@ -1,9 +1,9 @@
 // Shader für das Foto. Ort p: x = 0 in der Bildmitte, y = 0 am Wasserspiegel, nach oben positiv,
-// Einheit 1000 Pixel des Hauptbilds. Gerechnet wird in linearem Licht, erst am Ende wird daraus ein Bild.
+// Einheit `einheit` Pixel des Hauptbilds. Gerechnet wird in linearem Licht, erst am Ende wird daraus ein Bild.
 export const VERT = `#version 300 es
 in vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }`;
 
-/** Fensterlicht und Laternen: ein Rechteck je Licht, additiv in eine eigene Fläche. */
+/** Fensterlicht: ein Rechteck je Fenster, additiv in eine eigene Fläche. */
 export const VERT_LICHT = `#version 300 es
 precision highp float;
 in vec2 p; in vec4 ort; in vec4 farbe; in vec2 art;
@@ -20,7 +20,6 @@ precision highp float;
 in vec2 v; in vec2 b; in vec3 f; flat in vec2 a;
 uniform sampler2D tM; uniform vec4 uQ; out vec4 o;
 void main() {
-  if (a.x > 1.5) { float d = length(v * 2. - 1.); o = vec4(f * (smoothstep(1., 0., d) * smoothstep(1., 0., d) * .45 + smoothstep(.36, .10, d) * 1.7), 1.); return; }
   float g = texture(tM, (b - uQ.xy) / uQ.zw).b, x = v.x - .5 - (a.y - .5) * .7, r1 = fract(a.y * 13.7), r2 = fract(a.y * 31.3), r3 = fract(a.y * 7.9);
   float l = .50 + .75 * exp(-x * x * 9.) * smoothstep(1.15, .05, v.y);
   if (r1 < .34) l *= mix(.38, 1., smoothstep(-.05, .05, (r2 < .5 ? 1. : -1.) * (v.x - .3 - .4 * r3)));   // Vorhang halb zu
@@ -28,25 +27,58 @@ void main() {
   o = vec4(f * g * l, 1.);
 }`;
 
+/** Der Sternenhimmel wird einmal je Minute in eine eigene Fläche gezeichnet: erst die Milchstraße, dann jeder Stern als kleiner Fleck.
+ *  uM: Drehmatrix aus core/sterne.ts, uS: Blickpunkt im Bild und Pixel je Grad, uZ: Richtung zum Zenit. */
+export const VERT_STERN = `#version 300 es
+precision highp float;
+in vec2 p; in vec3 richt; in vec2 mf;
+uniform mat3 uM; uniform vec4 uH; uniform vec3 uS, uZ;
+out vec2 v; out vec3 f; flat out vec2 g;
+void main() {
+  vec3 q = richt * uM; if (q.z < -.2) { gl_Position = vec4(2., 2., 0., 1.); return; }
+  vec2 s = q.xy * 2. / (1. + q.z) * 57.29578 * uS.z, m = uS.xy + vec2(s.x, -s.y); float hell = 1.15 * pow(10., -.4 * (mf.x - 2.3) * .60), gross = clamp((3.4 - mf.x) / 4.6, 0., 1.);
+  float si = 1.02 + .85 * gross, r = mf.x < 3.2 ? 22. * (.45 + gross) : si * 3.2; v = p * r; g = vec2(si, gross); m += v;
+  vec3 a = vec3(.60, .74, 1.), b = vec3(.90, .94, 1.), c = vec3(1., .90, .74), d = vec3(1., .66, .38); float t = mf.y;
+  f = (t < .15 ? mix(a, b, clamp((t + .3) / .45, 0., 1.)) : t < .75 ? mix(b, c, (t - .15) / .6) : mix(c, d, clamp((t - .75) / .9, 0., 1.))) * min(hell, 3.2) * smoothstep(.03, .30, dot(richt, uZ));
+  gl_Position = vec4((m - uH.xy) / uH.zw * 2. - 1., 0., 1.);
+}`;
+export const FRAG_STERN = `#version 300 es
+precision highp float;
+in vec2 v; in vec3 f; flat in vec2 g; out vec4 o;
+void main() { float d = length(v); o = vec4(f * (exp(-d * d / (2. * g.x * g.x)) + g.y * g.y * .16 * exp(-d / 3.4) * smoothstep(22. * (.45 + g.y), 6., d)), 1.); }`;
+export const FRAG_MILCH = `#version 300 es
+precision highp float;
+uniform mat3 uM; uniform vec4 uH; uniform vec3 uS, uZ; uniform vec2 uR; out vec4 o;
+float hash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); vec2 e = vec2(0., 1.); return mix(mix(mix(hash(i), hash(i + e.yxx), f.x), mix(hash(i + e.xyx), hash(i + e.yyx), f.x), f.y), mix(mix(hash(i + e.xxy), hash(i + e.yxy), f.x), mix(hash(i + e.xyy), hash(i + e.yyy), f.x), f.y), f.z); }
+float fbm(vec3 p) { float s = 0., a = .5; for (int i = 0; i < 6; i++) { s += a * n3(p); p = p * 2.03 + 7.1; a *= .54; } return s; }
+void main() {
+  vec2 m = uH.xy + gl_FragCoord.xy / uR * uH.zw, s = vec2(m.x - uS.x, uS.y - m.y) / uS.z / 57.29578; float r = dot(s, s); vec3 q = vec3(4. * s, 4. - r) / (4. + r), e = uM * q;
+  const mat3 G = mat3(-.0548755604, .4941094279, -.8676661490, -.8734370902, -.4448296300, -.1980763734, -.4838350155, .7469822445, .4559837762);
+  vec3 k = G * e; float b = asin(clamp(k.z, -1., 1.)) * 57.29578, l = atan(k.y, k.x) * 57.29578, a = abs(b);
+  float w = fbm(k * 7.) , fein = fbm(k * 19. + 3.), lang = .40 + .60 * exp(-l * l / 3600.) + .22 * exp(-(l - 78.) * (l - 78.) / 700.), b1 = b + (w - .5) * 9.;
+  float band = exp(-b1 * b1 / 46.) * .95 + exp(-b1 * b1 / 230.) * .34, kern = exp(-(l * l / 260. + b * b / 90.)) * .9;
+  float riss = smoothstep(.36, .98, fein * .72 + .52 * exp(-pow(b1 - 1.2 * sin(l * .06) - .6, 2.) / 13.) * (.55 + .45 * exp(-(l - 25.) * (l - 25.) / 3200.)));
+  float h = (band * lang * (.55 + .95 * w) + kern) * (1. - .80 * riss) * (.80 + .45 * fein);
+  // Sternenstaub: im Band liegen Tausende, die einzeln keiner mehr zählt
+  vec3 z = floor(k * 1250.); float d = hash(z + 9.), staub = step(1. - .16 * min(h, 1.3) - .004, d) * pow(hash(z + 41.), 4.) * .34;
+  o = vec4((mix(vec3(.58, .70, 1.), vec3(1., .80, .62), clamp(band * lang * .95 + kern - .10, 0., 1.)) * h * .050 + vec3(.86, .92, 1.) * staub) * smoothstep(.02, .42, dot(e, uZ)), 1.);
+}`;
+
 export const FRAG = `#version 300 es
 precision highp float;
-uniform sampler2D tA, tB, tM, tO, tE, tN, tL;
-uniform vec4 uP, uQ, uF;         // Lage von Platte, Maske und Lichtfläche: links, oben, Breite, Höhe (Bildpixel)
+uniform sampler2D tA, tB, tC, tD, tM, tE, tN, tS;   // Land a und b, Himmel a und b, Maske, Fensterlicht, Rauschen, Sterne
+uniform vec4 uP, uH, uQ, uF;     // Lage von Land, Himmel, Maske und Fensterlicht: links, oben, Breite, Höhe (Bildpixel)
 uniform vec4 uA;                 // Mitte x, Spiegelachse, Ufer, Bildpixel je Einheit
 uniform vec3 uC;                 // Kamera: links, oben (Bildpixel), Bildpixel je Bildpunkt
-uniform vec2 uR;
-uniform float uT, uMix;
-uniform vec3 uTop, uMid, uLow;   // Himmel jetzt
-uniform vec3 uPt[2], uPl[2];     // Himmel, wie er auf den beiden Platten zu sehen war
-uniform vec3 uAmb[2], uLamp[2];  // Licht auf den beiden Platten
-uniform vec2 uEig;               // 1 = Platte bringt ihr Licht und ihren Himmel selbst mit (Nacht)
+uniform vec2 uR, uLod;           // Auflösung; Schärfestufe für Land und Himmel
+uniform float uT, uMix, uNacht;
+uniform vec3 uMid, uLow;         // Farbe des Himmels in der Mitte und am Horizont
 uniform vec4 uMo;                // Mond: x, y (Bildpixel), Anteil, Helligkeit
-uniform vec3 uGlow;
-uniform vec4 uW1;                // Wolken, Nebel, Regen, Schneefall
-uniform vec4 uW2;                // Wind, Sterne, Nässe, Dunst
-uniform vec3 uCl, uCd;           // Wolken: Lichtseite, Schattenseite
-uniform vec4 uS;                 // tiefe Sonne: Farbe, Stärke
-uniform vec2 uFen; uniform float uGrain, uBlitz, uLook;
+uniform vec4 uW;                 // Nebel, Regen, Schnee, Wind
+uniform vec4 uSt;                // Sterne: Stärke, seitlicher Zug in Bildpixeln; Sternschnuppen je Minute; Möwen
+uniform vec2 uTeil, uFen;        // was in der Luft liegt: 1 Blüten, 2 Staub, 3 Blätter, 4 Glühwürmchen, und wie viel; Fensterlicht direkt und als Schein
+uniform float uKorn;
 out vec4 o;
 
 vec3 lin(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }
@@ -56,82 +88,89 @@ vec2 hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q 
 float ex(float x) { return exp(-x); }
 vec2 ort(vec2 p) { return vec2(uA.x + p.x * uA.w, uA.y - p.y * uA.w); }
 
-vec3 grad(float y) { return mix(mix(uLow, uMid, smoothstep(.10, .62, y)), uTop, smoothstep(.45, 1.45, y)); }
-vec3 gradP(int i, float y) { return mix(uPl[i], uPt[i], smoothstep(.15, 1.05, y)); }
-vec3 pA(vec2 m, float lod) { return lin(textureLod(tA, (m - uP.xy) / uP.zw, lod).rgb); }
-vec3 pB(vec2 m, float lod) { return lin(textureLod(tB, (m - uP.xy) / uP.zw, lod).rgb); }
-vec3 maske(vec2 u, float lod) { vec3 k = textureLod(tM, u, lod).rgb; return uMix > .001 ? mix(k, textureLod(tO, u, lod).rgb, uMix) : k; }
-
-/** Grundton des Himmels: gerechneter Verlauf, oder der gemalte Himmel der Platte. Oben geht er in den Verlauf über. */
-vec3 grund(vec2 p, float lod) {
-  vec3 g = grad(max(p.y, 0.)); if (uEig.x + uEig.y < .001) return g;
-  vec2 m = ort(p); float w = smoothstep(uP.y + 6., uP.y + uA.w * .24, m.y); if (w < .001) return g;
-  vec3 a = uEig.x > .001 ? mix(g, pA(m, lod), uEig.x * w) : g; if (uMix < .001) return a;
-  return mix(a, uEig.y > .001 ? mix(g, pB(m, lod), uEig.y * w) : g, uMix);
+vec3 land(vec2 m, float lod) { vec2 u = (m - uP.xy) / uP.zw; vec3 a = lin(textureLod(tA, u, lod + uLod.x).rgb); return uMix > .001 ? mix(a, lin(textureLod(tB, u, lod + uLod.x).rgb), uMix) : a; }
+vec3 himmelroh(vec2 m, float lod) { vec2 u = (m - uH.xy) / uH.zw; vec3 a = lin(textureLod(tC, u, lod + uLod.y).rgb); return uMix > .001 ? mix(a, lin(textureLod(tD, u, lod + uLod.y).rgb), uMix) : a; }
+/** Der Himmel zieht: zwei versetzte Kopien, die sich endlos ablösen. Oben schneller als am Horizont, dort steht die Sonne. */
+vec3 zug(vec2 m, float lod) {
+  float h = smoothstep(uA.y - uA.w * .15, uH.y + uA.w * .3, m.y), f1 = fract(uT / 52.), f2 = fract(uT / 52. + .5); vec2 d = vec2(1., -.05) * (22. + 95. * uW.w) * h;
+  return mix(himmelroh(m + d * (f1 - .5), lod), himmelroh(m + d * (f2 - .5), lod), abs(2. * f1 - 1.));
 }
 
-float sterne(vec2 p) {
-  float s = 0.;
-  for (int i = 0; i < 3; i++) {
-    float c = i == 0 ? .021 : i == 1 ? .034 : .083, fi = float(i); vec2 g = floor(p / c + fi * 7.3), f = fract(p / c + fi * 7.3) - .5, r = hash2(g + fi * 57.);
-    f -= (r - .5) * .74; float k = hash(g + 91. + fi * 13.), h = hash(g + 5. + fi);
-    float an = step(i == 2 ? .80 : i == 1 ? .74 : .50, k), hell = i == 0 ? .035 + .13 * h * h : i == 1 ? .10 + .42 * h * h * h : .30 + 1.5 * h * h * h * h;
-    s += an * hell * smoothstep((i == 2 ? .0024 + .0016 * h * h : .0019) / c, 0., length(f)) * (.82 + .18 * sin(uT * (.9 + r.x * 1.8) + r.y * 40.));
+/** Sternschnuppe: ein kurzer Strich, zufällig in Zeit, Ort und Richtung */
+float schnuppe(vec2 p) {
+  float T = 60. / uSt.z, k = floor(uT / T), f = (fract(uT / T) - .1 - .6 * hash(vec2(k, 3.))) * T; if (f < 0. || f > .8) return 0.;
+  vec2 r = hash2(vec2(k, 8.)), d = normalize(vec2(r.x < .5 ? .9 : -.9, -.30 - .5 * r.y)), q = p - vec2((r.y - .5) * 1.1 - d.x * .2, .75 + .6 * r.x) - d * f * .62; float hinten = -dot(q, d), neben = abs(dot(q, vec2(d.y, -d.x)));
+  return step(0., hinten) * ex(hinten / .055) * smoothstep(.0024, .0004, neben) * sin(3.1416 * f / .8);
+}
+/** Ein Zug Möwen. Er kommt von rechts, dreht über den Dächern und zieht wieder ab, links steht die Uhr. */
+float moewen(vec2 p) {
+  float T = 74., k = floor(uT / T), f = fract(uT / T) * T - 6.; if (f < 0. || f > 34.) return 0.;
+  vec2 r = hash2(vec2(k, 21.)); float s = 0., n = 3. + floor(r.y * 4.);
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i); if (fi >= n) break; vec2 h = hash2(vec2(k * 7. + fi, 5.)); float g1 = (f - fi * .9 - h.x) / 34.; vec2 o = vec2(.80 - (.42 + .16 * r.x) * sin(3.1416 * clamp(g1, 0., 1.)) + (h.x - .5) * .05, .50 + .55 * g1 * (.6 + .5 * r.y) + (h.y - .5) * .09 + .010 * sin(f * .7 + fi)); float g = .0105 + .006 * h.x; vec2 q = (p - o) / g; if (abs(q.x) > 1.1 || abs(q.y) > 1.1) continue;
+    float gleit = smoothstep(-.2, .5, sin(f * .55 + fi * 1.9)), fl = mix(sin(f * 7.5 + fi * 2.), .35, gleit), x = abs(q.x); s = max(s, smoothstep(.16, .05, abs(q.y - (x * (.95 * fl + .25) - x * x * (.75 * fl + .45)) - .02) + .06 * x) * smoothstep(1.05, .9, x));
   }
   return s;
 }
-vec3 nebelfarbe(vec2 p) { return mix(uLow, uMid, .30) * (1. + .5 * uW1.y) + mix(uLamp[0], uLamp[1], uMix) * (.012 + .055 * uW1.y) * ex(max(0., p.y - .10) / .20) * (.7 + .6 * texture(tN, vec2(p.x * .5, .3)).g); }
+float bank(vec2 p) { return texture(tN, vec2(p.x * .42 + uT * .0032, p.y * 1.1 + uT * .0006)).r; }
+vec3 nebelfarbe(vec2 p) { return mix(uLow, uMid, .35) * (1. + .35 * uW.x * uNacht) + vec3(.34, .155, .046) * uNacht * (.01 + .10 * uW.x) * ex(max(0., p.y - .10) / .20) * (.7 + .6 * texture(tN, vec2(p.x * .5, .3)).g); }
 
-/** Himmel mit Wolken, Sternen und Mond über dem Grundton c. */
+/** Himmel mit Sternen, Mond und Nebel über dem gemalten Grund c. */
 vec3 himmel(vec2 p, vec3 c) {
-  float y = max(p.y, 0.), frei = 1., eig = mix(uEig.x, uEig.y, uMix), ganz = lum(c);
-  vec2 s = (p - vec2(-.02, .20)) / vec2(1.05, .40); c += uGlow * ex(dot(s, s) * 1.7) * (1. - eig);
-  vec2 d = (p - vec2(uMo.x - uA.x, uA.y - uMo.y) / uA.w) / .034; float r2 = dot(d, d);
-  float decke = eig > .001 ? mix(uW1.x, smoothstep(.45, .9, uW1.x), eig) : uW1.x;   // der gemalte Himmel hat schon Wolken
-  if (decke > .01) {
-    vec2 q = vec2(p.x * .60, 1.12) / (y * .8 + .32) + vec2(uT * .0021 * (.35 + uW2.x), uT * .0004);
-    float wa = texture(tN, q * .31 + .2).g - .5; vec2 qq = q * .43 + wa * .16; float n = texture(tN, qq).r, f1 = texture(tN, q * 1.37 + wa * .3 + uT * .0011).g, f2 = texture(tN, q * 3.9 - uT * .0013).r;
-    float w = n * .64 + f1 * .25 + f2 * .11, cov = mix(.70, .22, decke), a = smoothstep(cov - .02, cov + .17, w);
-    float li = (texture(tN, qq + vec2(-.012, .022)).r * .72 + texture(tN, q * 1.37 + wa * .3 + vec2(-.02, .04)).g * .28) - (n * .72 + f1 * .28);
-    vec3 wc = mix(uCd, uCl, clamp(.52 - li * 4.2 - (w - cov) * 1.1, 0., 1.)); wc = mix(wc, uLow, smoothstep(.62, .05, y) * .72);
-    a *= mix(1., .72, smoothstep(.55, .1, y)); frei = 1. - a; c = mix(c, wc, a * .97);
-    c += vec3(.75, .84, 1.) * uMo.w * uMo.z * a * (1. - a * .55) * (.30 * ex(r2 * .012) + .10 * ex(r2 * .0016));
+  // Frei ist der Himmel, wo er nicht heller ist als seine Umgebung (Wolken) und nicht im Schein der Stadt liegt
+  float y = max(p.y, 0.), L = lum(c), frei = 1.; vec2 m = ort(p); if (uNacht > .01 || uSt.x > .01) frei = mix(1., (1. - smoothstep(.14, .62, L / max(lum(himmelroh(m, 5.5)), 2e-4) - 1.)) * (1. - smoothstep(.09, .30, L)), max(uNacht, step(.01, uSt.x)));
+  vec2 d = (p - vec2(uMo.x - uA.x, uA.y - uMo.y) / uA.w) / .034; float r2 = dot(d, d), mh = uMo.w * uMo.z;
+  c *= 1. + 1.4 * mh * uNacht * ex(r2 * .0040) * (1. - frei) * (1. - smoothstep(.10, .35, L));   // Wolken in der Nähe des Mondes werden heller
+  if (uSt.x > .01) {
+    vec3 s = textureLod(tS, (m - vec2(uSt.y, 0.) - uH.xy) / uH.zw, 0.).rgb; c += s * (.70 + .60 * texture(tN, m * .0021 + uT * vec2(.019, .012)).r) * uSt.x * frei * (1. - .75 * mh * ex(r2 * .0022));
+    if (uSt.z > .01) c += vec3(.85, .93, 1.) * schnuppe(p) * uSt.x * 1.6;
   }
-  float dunkel = mix(1., 1. - smoothstep(.006, .05, ganz), eig); frei *= mix(1., dunkel, .85);
-  c += vec3(.76, .87, 1.) * sterne(p) * uW2.y * smoothstep(.16, .75, y) * frei * frei * (1. - .8 * uMo.w * uMo.z * ex(r2 * .004));
   if (uMo.w > .001) {
     float rand = smoothstep(1.05, .95, sqrt(r2));
     if (rand > 0.) {
       vec3 n = vec3(d, sqrt(max(0., 1. - r2))); float th = acos(clamp(uMo.z * 2. - 1., -1., 1.)), l = smoothstep(-.03, .20, dot(n, vec3(sin(th), 0., cos(th))));
       float me = smoothstep(.35, .68, texture(tN, d * .055 + .37).r) * .55 + texture(tN, d * .17 + .1).g * .45;
-      vec3 mc = vec3(1., .965, .89) * (.50 + .62 * me) * (1.15 * l + .012); c = mix(c, c * (1. - l) + mc, rand * min(1., uMo.w * 1.6) * mix(.35, 1., frei));
+      vec3 mc = mix(c + .30 * l, c * (1. - l) + vec3(1., .965, .89) * (.50 + .62 * me) * (1.15 * l + .012), smoothstep(.1, .8, uNacht)); c = mix(c, mc, rand * mix(1., mix(.45, 1., frei), uNacht));
     }
-    c += vec3(.62, .78, 1.) * uMo.w * uMo.z * (.030 * ex(r2 * .16) + .0075 * ex(r2 * .008)) * (1. + uW2.w * 2.);
+    c += vec3(.62, .78, 1.) * mh * uNacht * (.030 * ex(r2 * .16) + .0075 * ex(r2 * .008));
   }
-  c += vec3(.8, .88, 1.) * uBlitz * (.2 + .8 * ex(dot(s, s)));
-  float bank = texture(tN, vec2(p.x * .42 + uT * .0032, p.y * 1.1 + uT * .0006)).r;
-  return mix(c, nebelfarbe(p), 1. - ex(uW1.y * (.45 + 1.1 * bank) * 2.6 * ex(max(0., p.y - .15) / .42)));
+  if (uSt.w > .01) c *= 1. - .72 * moewen(p) * uSt.w;
+  return mix(c, nebelfarbe(p), 1. - ex(uW.x * (.45 + 1.1 * bank(p)) * 2.6 * ex(max(0., p.y - .15) / .42)));
 }
 
-/** Eine Platte im Licht dieser Stunde. */
-vec3 licht(vec3 b, vec3 amb, vec3 la, vec3 L, float tiefe, float y) {
-  b = mix(b, b * vec3(.60, .64, .68), uW2.z * smoothstep(.46, .40, tiefe) * .8);
-  return b * (amb + uS.rgb * uS.a * smoothstep(.45, .50, tiefe) * smoothstep(.10, .62, y) + la * L);
-}
 vec3 fenster(vec2 m, float lod) { vec2 e = (m - uF.xy) / uF.zw; return e.x > 0. && e.x < 1. && e.y > 0. && e.y < 1. ? textureLod(tE, e, lod).rgb : vec3(0.); }
-
-/** Land, Häuser und Himmel an der Stelle p. hi = Himmelsanteil, g = Grundton des Himmels dort. */
+/** Büsche und Bäume am Ufer wiegen sich im Wind. */
+vec2 laub(vec2 m) {
+  float b = max(smoothstep(1420., 1462., m.y), smoothstep(1250., 1330., m.x) * smoothstep(1318., 1372., m.y)) * (1. - smoothstep(1520., 1585., m.y)); if (b < .01) return m;
+  vec2 q = m / uA.w; return m + b * (.35 + 2.6 * uW.w) * (vec2(texture(tN, q * .9 + uT * vec2(.030, .011)).r, texture(tN, q * .9 + uT * vec2(.017, .023) + .4).g) - .5) * vec2(2.4, 1.1);
+}
+/** Was in der Luft liegt. rgb = Farbe, a = Deckung */
+vec4 teilchen(vec2 p) {
+  vec3 am = mix(uLow, uMid, .4); float amb = lum(am); am = mix(vec3(amb), am, .75); vec4 o = vec4(0.);
+  if (uTeil.x > 3.5) {   // Glühwürmchen über der Wiese
+    for (int i = 0; i < 18; i++) { float fi = float(i); vec2 h = hash2(vec2(fi, 11.)), z = vec2((h.x - .5) * 1.30 + .05 * sin(uT * (.13 + .09 * h.y) + fi), .045 + .125 * h.y + .018 * sin(uT * (.21 + .1 * h.x) + fi * 2.)); float d = length(p - z), an = pow(max(0., sin(uT * (.55 + .5 * h.y) + fi * 2.4)), 6.); o.rgb += vec3(.72, 1., .20) * an * (smoothstep(.0030, .0008, d) * 1.1 + ex(d * d / .00016) * .10); }
+    o.rgb *= uTeil.y; return o;
+  }
+  for (int i = 0; i < 3; i++) {
+    float f = float(i), g0 = (uTeil.x > 2.5 ? .140 : .095) + f * .050, zieh = .02 + .10 * uW.w; bool staub = uTeil.x > 1.5 && uTeil.x < 2.5;
+    vec2 q = staub ? p + vec2(uT * .006 * (f + 1.) + .02 * sin(uT * .11 + f), -uT * .0035 * (f + 1.)) : p + vec2(-uT * zieh * (1. + f * .3) + .02 * sin(uT * .8 + f * 2. + p.y * 9.), uT * (.028 + f * .011)); q /= g0;
+    vec2 g = floor(q), r = hash2(g + f * 19. + 3.); if (hash(g + f * 7. + 1.) > uTeil.y * .55) continue;
+    vec2 d = (fract(q) - .22 - r * .56) * g0; float hoch = smoothstep(.62, .22, p.y) * smoothstep(-.42, -.12, p.y);
+    if (staub) { float w = .0011 + .0016 * r.x + f * .0006; o.rgb += vec3(1., .80, .46) * amb * ex(dot(d, d) / (w * w)) * (.35 + .65 * sin(uT * (.4 + r.y) + r.x * 20.) * .5 + .3) * hoch * .9; continue; }
+    float t = uT * (.9 + 1.4 * r.x) + r.y * 40., s = (uTeil.x > 2.5 ? .0056 : .0040) * (.75 + .5 * r.y) + .0021 * f; d = mat2(cos(t * .7), -sin(t * .7), sin(t * .7), cos(t * .7)) * d; d.x /= .30 + .70 * abs(sin(t * 1.3)); float a = smoothstep(s, s * .55, length(d * vec2(1.5, 1.))) * hoch * .9;
+    vec3 fa = uTeil.x > 2.5 ? mix(vec3(.80, .27, .035), vec3(.42, .15, .04), r.x) * (amb * 1.5 + .02) : vec3(1., .88, .88) * (am * 1.25 + .03); o = vec4(mix(o.rgb, fa, a), max(o.a, a));
+  }
+  return o;
+}
+/** Land, Häuser und Himmel an der Stelle p. hi = Himmelsanteil, g = gemalter Himmel dort. */
 vec3 szene(vec2 p, float lod, out float hi, out vec3 g) {
-  vec2 m = ort(p); g = grund(p, lod); vec3 h = himmel(p, g); hi = 1.;
+  vec2 m = ort(p); g = zug(m, lod); vec3 h = himmel(p, g); hi = 1.;
   if (m.y < uQ.y + 2.) return h;
-  vec2 u = (m - uQ.xy) / uQ.zw; vec3 k = maske(u, lod), L = lin(textureLod(tL, u, lod).rgb) * 3.; float tiefe = k.g; hi = k.r;
-  vec3 c = licht(pA(m, lod), uAmb[0], uLamp[0], L, tiefe, p.y); if (uMix > .001) c = mix(c, licht(pB(m, lod), uAmb[1], uLamp[1], L, tiefe, p.y), uMix);
-  c += fenster(m, lod) * uFen.x;
-  float bank = texture(tN, vec2(p.x * .42 + uT * .0032, p.y * 1.1 + uT * .0006)).r, fd = uW1.y * (.45 + 1.1 * bank);
-  float tief = max(.2, .35 + (tiefe - .28) * 3.1), nb = 1. - ex((fd * 1.25 * ex(max(0., p.y - .12) / .30) + fd * .42 + uW2.w * .07 * (1. - mix(uEig.x, uEig.y, uMix))) * tief);
+  vec3 k = textureLod(tM, (m - uQ.xy) / uQ.zw, lod + uLod.x).rgb; hi = k.r; if (hi > .995) return h;
+  vec3 c = land(laub(m), lod) + fenster(m, lod) * uFen.x;
+  float fd = uW.x * (.45 + 1.1 * bank(p)), tief = max(.2, .35 + (k.g - .28) * 3.1), nb = 1. - ex((fd * 1.25 * ex(max(0., p.y - .12) / .30) + fd * .42) * tief);
   return mix(mix(c, nebelfarbe(p), nb), h, k.r);
 }
-
 vec3 schein(vec2 p) {
   vec2 m = ort(p), e = (m - uF.xy) / uF.zw, q = clamp(e, 0., 1.); float aus = ex(length((e - q) * uF.zw) / 60.);
   return (textureLod(tE, q, 3.).rgb * .20 + textureLod(tE, q, 4.6).rgb * .34 + textureLod(tE, q, 6.).rgb * .50) * aus * uFen.y;
@@ -141,33 +180,29 @@ float ringe(vec2 p) {
   for (int i = 0; i < 2; i++) { vec2 q = p * (i == 0 ? 1. : 1.63) + float(i) * 13.7, g = floor(q); float z = hash(g) * 9., t = fract(uT * .8 + z), d = length(fract(q) - .3 - hash2(g + floor(uT * .8 + z) * 3.1) * .4); s += sin((d - t * .30) * 60.) * smoothstep(.05, 0., abs(d - t * .30)) * (1. - t); }
   return s;
 }
-/** Wasser einer Platte: bleibt mit allem, was darauf treibt, und bekommt nur das neue Licht (neuer Himmel zu altem, neues Land zu altem). */
-vec3 nass(int i, vec3 b, float y, float g, vec3 L) { return b * mix(mix(uAmb[i], grad(y) / gradP(i, y), g), uAmb[i], i == 0 ? uEig.x : uEig.y) + b * uLamp[i] * L * .8; }
 
 void main() {
   vec2 px = vec2(gl_FragCoord.x, uR.y - gl_FragCoord.y), m = uC.xy + px * uC.z, p = vec2(m.x - uA.x, uA.y - m.y) / uA.w; float hi; vec3 c, gr;
   if (m.y > uA.z) {
+    // Wasser: das gemalte Spiegelbild, von Wellen bewegt, dazu Fenster, Mond, Sterne und Nebel als neue Spiegelungen
     float ufer = (uA.z - uA.y) / uA.w, z = -p.y - ufer + .068, t = uT; vec2 pl = vec2(p.x / z, .30 / z);
     vec2 n1 = texture(tN, pl * vec2(.055, .60) + vec2(t * .0050, t * .0085)).rg - .5, n2 = texture(tN, pl * vec2(.19, 1.9) + vec2(-t * .008, t * .015)).gr - .5;
-    float wi = .10 + uW2.x * 1.1, fern = smoothstep(.0, .10, z - .055), rg = uW1.z > .01 ? ringe(vec2(p.x / z * 5.5, 1.7 / z)) * uW1.z * fern : 0.;
-    vec2 w = (n1 + n2 * .5) * wi * (.25 + fern) + rg * .05, q = vec2(p.x + w.x * .035, max(.028, -p.y + w.y * .16)), mq = ort(q); float g = maske((mq - uQ.xy) / uQ.zw, 3.5).r; if (mq.y < uQ.y + 4.) g = 1.;
-    vec3 L = lin(textureLod(tL, (mq - uQ.xy) / uQ.zw, 1.).rgb) * 3.; vec2 mw = m + vec2(w.x * .022, w.y * .026) * uA.w; float lw = wi * .8 + uW1.z * .6;
-    c = nass(0, pA(mw, lw), q.y, g, L); if (uMix > .001) c = mix(c, nass(1, pB(mw, lw), q.y, g, L), uMix);
-    float R = mix(.86, .42, smoothstep(.06, .85, -p.y)), l1; vec3 h0, s = szene(q, .6 + wi, l1, h0); c += max(vec3(0.), (s - h0) * l1) * R; c = mix(c, c * (.35 + .65 * min(vec3(1.), s / max(h0, vec3(1e-4)))), l1 * step(.01, uW1.x));
-    c += (fenster(mq, 1. + wi) * .62 + fenster(mq + vec2(0., n2.y * .05 * wi) * uF.zw, 2.6) * .5) * uFen.x * R + schein(q) * R * .9 + rg * .035 * (uAmb[0] * .6 + uLow * .5);
-    float fw = uW1.y * (.45 + 1.1 * texture(tN, vec2(p.x * .42 + uT * .0032, p.y * 1.1)).r); c = mix(c, nebelfarbe(vec2(p.x, 0.)), 1. - ex(fw * 1.67 * .35 * pow(.034 / (.034 - ufer - p.y - .014 + .014), .6)));
+    float wi = .10 + uW.w * 1.1, fern = smoothstep(.0, .10, z - .055), rg = uW.y > .01 ? ringe(vec2(p.x / z * 5.5, 1.7 / z)) * uW.y * fern : 0.;
+    vec2 w = (n1 + n2 * .5) * wi * (.25 + fern) + rg * .05, q = vec2(p.x + w.x * .035, max(.028, -p.y + w.y * .16)), mq = ort(q);
+    vec2 w2 = (n2 + n1.yx * .25) * wi * (.25 + fern) + rg * .05; c = land(m + vec2(w2.x * .012, w2.y * .030) * uA.w, wi * .5 + uW.y * .5);
+    float R = mix(.86, .42, smoothstep(.06, .85, -p.y)), l1; vec3 h0, s = szene(q, .6 + wi, l1, h0); c += max(vec3(0.), (s - h0) * l1) * R;
+    c += (fenster(mq, 1. + wi) * .62 + fenster(mq + vec2(0., n2.y * .05 * wi) * uF.zw, 2.6) * .5) * uFen.x * R + schein(q) * R * .9 + rg * .05 * uLow;
+    c = mix(c, nebelfarbe(vec2(p.x, 0.)), 1. - ex(uW.x * (.45 + 1.1 * bank(p)) * .58 * pow(.034 / (.034 - ufer - p.y), .6)));
   } else c = szene(p, 0., hi, gr) + schein(p);
-  vec3 hell = mix(uAmb[0], uAmb[1] * mix(1., .05, uEig.y), uMix) * mix(1., .05, uEig.x), la = mix(uLamp[0], uLamp[1], uMix) + vec3(.62, .285, .084) * mix(uEig.x, uEig.y, uMix);
-  if (uW1.z > .01) {
-    float s = 0.; for (int i = 0; i < 3; i++) { float f = 1. + float(i) * .75; vec2 q = vec2(p.x - p.y * (.05 + uW2.x * .12), -p.y) * vec2(78., 5.2) * f; q.y -= uT * (3.4 - float(i) * .5); q.y += hash(vec2(floor(q.x), 3. + float(i))) * 17.; vec2 g = floor(q), r = fract(q); s += step(.78, hash(g + float(i) * 31.)) * smoothstep(.5, .12, abs(r.x - .5)) * smoothstep(0., .3, r.y) * smoothstep(.9, .3, r.y) * (1. - float(i) * .25); }
-    vec3 rf = mix(uLow, uMid, .5); c = mix(c, rf, uW1.z * .16); c += (rf * .34 + .003) * s * uW1.z;
+  if (uW.y > .01) {
+    float s = 0.; for (int i = 0; i < 3; i++) { float f = 1. + float(i) * .75; vec2 q = vec2(p.x - p.y * (.05 + uW.w * .12), -p.y) * vec2(78., 5.2) * f; q.y -= uT * (3.4 - float(i) * .5); q.y += hash(vec2(floor(q.x), 3. + float(i))) * 17.; vec2 g = floor(q), r = fract(q); s += step(.78, hash(g + float(i) * 31.)) * smoothstep(.5, .12, abs(r.x - .5)) * smoothstep(0., .3, r.y) * smoothstep(.9, .3, r.y) * (1. - float(i) * .25); }
+    vec3 rf = mix(uLow, uMid, .5); c = mix(c, rf, uW.y * .14); c += (rf * .30 + .003) * s * uW.y;
   }
-  if (uW1.w > .01) {
-    float s = 0.; for (int i = 0; i < 5; i++) { float f = float(i), g0 = .046 + f * .036, v = .035 + f * .030; vec2 q = vec2(p.x + sin(uT * (.32 + f * .06) + p.y * 3. + f * 2.) * (.016 + f * .006) - uT * uW2.x * .05, p.y + uT * v) / g0, g = floor(q), r = hash2(g + f * 19.); float d = length(fract(q) - .2 - r * .6) * g0; s += step(1. - .48 * uW1.w, hash(g + f * 7.)) * smoothstep(.0030 + f * .0015, .0005 + f * .0004, d) * (.8 - f * .1); }
-    c = mix(c, hell * .72 + la * .10 + .030, clamp(s, 0., 1.) * .84);
+  if (uW.z > .01) {
+    float s = 0.; for (int i = 0; i < 5; i++) { float f = float(i), g0 = .046 + f * .036, v = .035 + f * .030; vec2 q = vec2(p.x + sin(uT * (.32 + f * .06) + p.y * 3. + f * 2.) * (.016 + f * .006) - uT * uW.w * .05, p.y + uT * v) / g0, g = floor(q), r = hash2(g + f * 19.); float d = length(fract(q) - .2 - r * .6) * g0; s += step(1. - .48 * uW.z, hash(g + f * 7.)) * smoothstep(.0030 + f * .0015, .0005 + f * .0004, d) * (.8 - f * .1); }
+    c = mix(c, mix(max(uLow, uMid) * 1.12 + .02, vec3(.115, .095, .085), uNacht), clamp(s, 0., 1.) * .84);
   }
-  c *= 1.04; c = c * (1. + c * .10) / (1. + c * .26); c = mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - .055, step(.0031308, c));
-  // Blick wie auf Film: Schatten kühl und leicht angehoben, Lichter warm, etwas weniger Farbe. Fertige Nachtbilder haben das schon.
-  float y = lum(c), lk = uLook * (1. - .8 * mix(uEig.x, uEig.y, uMix)); c = mix(vec3(y), c, 1. - .07 * lk); c = mix(c, c * vec3(1.035, 1., .945), smoothstep(.35, .95, y) * lk); c += vec3(-.004, .014, .026) * (1. - smoothstep(0., .5, y)) * lk; c = mix(c, c * c * (3. - 2. * c), .16 * lk);
-  vec2 v = px / uR - .5; c *= 1. - dot(v, v) * mix(.14, .30, lk); c += (hash(px + fract(uT) * 61.) - .5) * uGrain; o = vec4(c, 1.);
+  if (uTeil.y > .01) { vec4 t = teilchen(p); c = c * (1. - t.a) + t.rgb * (uTeil.x > 1.5 && uTeil.x < 2.5 || uTeil.x > 3.5 ? 1. : t.a); }
+  c = mix(c, .85 + .15 * (1. - exp((.85 - c) / .15)), step(.85, c)); c = mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - .055, step(.0031308, c));   // die Bilder bleiben, wie sie sind, nur zusätzliches Licht läuft weich ins Weiß
+  vec2 v = px / uR - .5; c *= 1. - dot(v, v) * .10; c += (hash(px + fract(uT) * 61.) - .5) * uKorn; o = vec4(c, 1.);
 }`;

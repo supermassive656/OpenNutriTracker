@@ -1,17 +1,18 @@
 <!doctype html><meta charset="utf-8"><title>Fotoprobe</title><style>body{margin:0;background:#111}canvas{display:block}</style><canvas id="c"></canvas>
 <script type="module">
-// Werkzeug zum Ansehen: ein Bild aus einem Paket, alles über die Adresse einstellbar
-import { Maler } from '/src/ui/bild.ts'; import { KLAR, stimmung } from '/src/core/stimmung.ts'; import { wahl } from '/src/core/jahr.ts';
+// Werkzeug zum Ansehen: ein Moment aus einem Paket, alles über die Adresse einstellbar
+import { Maler } from '/src/ui/bild.ts'; import { KLAR, stimmung } from '/src/core/stimmung.ts'; import { wach } from '/src/core/wetter.ts'; import { lies } from '/src/core/sterne.ts';
 const q = new URLSearchParams(location.search), n = (k, d) => (q.has(k) ? Number(q.get(k)) : d), dir = q.get('pack'), c = document.getElementById('c');
 const p = await (await fetch(`${dir}/paket.json`)).json(), w = n('w', 419), h = n('h', p.blick.hoch), dpr = n('dpr', 2); c.width = w * dpr; c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px';
-const m = new Maler(c, p), hole = async (f) => { if (!m.hat(f)) m.lege(f, await createImageBitmap(await (await fetch(`${dir}/${f}`)).blob(), { colorSpaceConversion: 'none' })); };
+const m = new Maler(c, p); m.sterne(lies(await (await fetch('/sterne.bin')).arrayBuffer())); const hole = async (f) => { if (!m.hat(f)) m.lege(f, await createImageBitmap(await (await fetch(`${dir}/${f}`)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })); };
 const b = { x: n('x', p.blick.x), oben: n('oben', p.blick.oben), b: n('b', p.blick.b) };
+/** t: Zeit, w: Wetter, an: Fenster, mond: 0 bis 1 oder null, nur: genau dieses Bild */
 window.frei = async (o) => {
-  const d = new Date(o.t), st = stimmung(d, { ...KLAR, ...o.w }, o.elev, o.frueh), wa = wahl(p.platten, p.jahr, d, st.elev); if (o.st) Object.assign(st, o.st);
-  for (const f of [wa.a.datei, wa.a.maske, wa.b.datei, wa.b.maske, p.laternenlicht]) await hole(f);
-  m.zeichne({ an: o.an, st, mond: o.mond == null ? null : { t: o.mond, hell: 0.4 + 0.6 * st.dunkel }, wach: o.wach ?? 0.4, wahl: wa, zeit: o.zeit ?? 12 }, { ...b, ...o.b });
+  const d = new Date(o.t), st = stimmung(p, d, { ...KLAR, ...o.w }); if (o.nur) { const x = p.bilder[o.nur]; Object.assign(st, { wahl: { a: o.nur, b: o.nur, mix: 0 }, dunkel: x.nacht, oben: x.farben[0], mitte: x.farben[1], unten: x.farben[2], fenster: 0.7 + 0.3 * x.nacht, glanz: 0.04 + 0.96 * x.nacht, sterne: x.nacht > 0.9 ? 1 : 0 }); }
+  await Promise.all(m.dateien(st.wahl).map(hole)); m.raeume(st.wahl);
+  if (o.st) Object.assign(st, o.st); m.zeichne({ an: o.an, st, tag: d, mond: o.mond == null ? null : { t: o.mond, hell: 0.4 + 0.6 * st.dunkel }, wach: o.wach ?? wach(d.getHours() + d.getMinutes() / 60, st.dunkel), zeit: o.zeit ?? 12 }, { ...b, ...o.b }); return st;
 };
 const wt = {}; for (const k of Object.keys(KLAR)) if (q.has(k)) wt[k] = n(k);
-window.mal = (zeit) => frei({ t: q.get('t') ?? '2026-12-30T21:00:00+01:00', elev: q.has('elev') ? n('elev') : undefined, frueh: q.has('frueh') ? n('frueh') === 1 : undefined, w: wt, an: n('an', 60), mond: q.has('mond') ? n('mond') : null, wach: n('wach', 0.4), zeit });
+window.mal = (zeit) => frei({ t: q.get('t') ?? '2026-12-30T21:00:00+01:00', w: wt, an: n('an', 60), mond: q.has('mond') ? n('mond') : null, wach: q.has('wach') ? n('wach') : undefined, nur: q.get('nur'), zeit });
 await mal(n('zeit', 12)); window.fertig = true;
 </script>

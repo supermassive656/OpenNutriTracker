@@ -5,11 +5,14 @@ import type { Stimmung } from '../core/stimmung';
 import type { Blick, Zustand } from './bild';
 import { Maler } from './bild';
 import { album, albumFehler } from '../app/store';
-import { wahl } from '../core/jahr';
-import type { Wahl } from '../core/jahr';
+import { lies } from '../core/sterne';
+import type { Sterne } from '../core/sterne';
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BREIT = 419;
+/** Die Sterne liegen der App bei. Ohne sie bleibt die Nacht einfach sternenlos. */
+let karte: Promise<Sterne | null> | null = null;
+const sterne = () => (karte ??= fetch('sterne.bin').then(async (r) => (r.ok ? lies(await r.arrayBuffer()) : null)).catch(() => null));
 
 export interface FotoProps { an: number; ab?: number; st: Stimmung; mond: Zustand['mond']; wach: number; tag: Date; pause?: boolean; blick?: Partial<Blick>; label: string }
 
@@ -18,21 +21,24 @@ export function Foto(p: FotoProps) {
   akt.current = p;
   useEffect(() => {
     if (!al) return; const c = ref.current!, pk = al.paket, t0 = performance.now(), ruhig = still();
-    let lebt = true, m: Maler | null = null, raf = 0, letzt = 0, sicht = true, an = akt.current.ab ?? akt.current.an, schritt = 0, k = Math.min(2.2, devicePixelRatio || 1), takt = 42, mittel = 42, zaehl = 0, laedt = false, zeigt: Wahl | null = null;
+    let lebt = true, m: Maler | null = null, raf = 0, letzt = 0, sicht = true, an = akt.current.ab ?? akt.current.an, schritt = 0, k = Math.min(2.2, devicePixelRatio || 1), takt = 42, mittel = 42, zaehl = 0, laedt = false, geprueft = false, zeigt: Stimmung | null = null;
     const kaputt = (e: unknown) => { if (lebt) albumFehler(e); };
     /** Was jetzt zu sehen sein soll. Fehlt noch ein Bild, bleibt das bisherige stehen, bis es geladen ist. */
-    const waehle = (): Wahl | null => {
-      const q = akt.current, w = wahl(pk.platten, pk.jahr, q.tag, q.st.elev); if (m!.bereit(w)) { zeigt = w; return w; }
+    const waehle = (): Stimmung | null => {
+      const st = akt.current.st; if (m!.bereit(st.wahl)) { zeigt = st; return st; }
       if (!laedt) {
-        laedt = true; const namen = [...new Set([w.a.datei, w.a.maske, w.b.datei, w.b.maske, pk.laternenlicht])];
-        void Promise.all(namen.filter((n) => !m!.hat(n)).map(async (n) => { const b = await al.bild(n); if (lebt && m) m.lege(n, b); b.close(); })).then(() => { laedt = false; if (!lebt || !m) return; zeichne(); const z = zeigt; if (z) m.nur([z.a.datei, z.a.maske, z.b.datei, z.b.maske, pk.laternenlicht]); setDa(true); }).catch(kaputt);
+        laedt = true;
+        void Promise.all(m!.dateien(st.wahl).filter((n) => !m!.hat(n)).map(async (n) => { const b = await al.bild(n); if (lebt && m) m.lege(n, b); b.close(); }))
+          .then(() => { laedt = false; if (!lebt || !m) return; const t1 = performance.now(); zeichne(); if (!zeigt) return; m.raeume(zeigt.wahl); setDa(true);
+            if (!geprueft) { geprueft = true; m.fertig(); if (performance.now() - t1 > 600) { k = 1; takt = 2500; mittel = takt; } } // ohne Grafikchip nur alle paar Sekunden ein Bild
+          }).catch(kaputt);
       }
-      return zeigt && m!.bereit(zeigt) ? zeigt : null;
+      return zeigt && m!.bereit(zeigt.wahl) ? zeigt : null;
     };
     const zeichne = () => {
-      if (!m || !c.clientWidth) return; const w = waehle(); if (!w) return;
+      if (!m || !c.clientWidth) return; const st = waehle(); if (!st) return;
       const q = akt.current, W = Math.round(c.clientWidth * k), H = Math.round(c.clientHeight * k); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-      m.zeichne({ an, st: q.st, mond: q.mond, wach: q.wach, wahl: w, zeit: 30 + (performance.now() - t0) / 1000 }, { x: pk.blick.x, oben: pk.blick.oben, b: pk.blick.b, ...q.blick });
+      m.zeichne({ an, st, tag: q.tag, mond: q.mond, wach: q.wach, zeit: 30 + (performance.now() - t0) / 1000 }, { x: pk.blick.x, oben: pk.blick.oben, b: pk.blick.b, ...q.blick });
     };
     stoss.current = () => { if (ruhig || akt.current.pause) { an = akt.current.an; zeichne(); } };
     const lauf = (t: number) => {
@@ -41,7 +47,7 @@ export function Foto(p: FotoProps) {
       const ziel = akt.current.an; if (an !== ziel && t > schritt) { an = ziel < an ? ziel : an + Math.max(1, Math.round((ziel - an) / 14)); schritt = t + 110; }
       zeichne();
     };
-    const los = () => { try { m = new Maler(c, pk); laedt = false; zeigt = null; zeichne(); if (!ruhig) { cancelAnimationFrame(raf); raf = requestAnimationFrame(lauf); } } catch (e) { kaputt(e); } };
+    const los = () => { try { m = new Maler(c, pk); const neu = m; void sterne().then((x) => { if (x && lebt && m === neu) { m.sterne(x); if (ruhig) zeichne(); } }).catch(kaputt); laedt = false; zeigt = null; zeichne(); if (!ruhig) { cancelAnimationFrame(raf); raf = requestAnimationFrame(lauf); } } catch (e) { kaputt(e); } };
     const weg = (e: Event) => { e.preventDefault(); cancelAnimationFrame(raf); m = null; };
     c.addEventListener('webglcontextlost', weg); c.addEventListener('webglcontextrestored', los); los();
     const io = new IntersectionObserver((e) => { sicht = e[e.length - 1]!.isIntersecting; }), ro = new ResizeObserver(() => zeichne()); io.observe(c); ro.observe(c);

@@ -1,7 +1,7 @@
-Das Haus kann jetzt ein Foto sein. Liegen Bilder in deinem privaten Speicher, holt die App sie beim nächsten Abgleich von allein.
+Das Haus ist jetzt ein Foto, das lebt. 40 Bilder wechseln mit der Sonne und den Jahreszeiten, und jeden Tag kommt ein anderer Abend.
 
-Jedes Fenster ist 100 Gramm. Nachts gehen Laternen und Sterne an, beim Fasten steigt der Mond, und im Wasser spiegelt sich alles.
+Nachts steht der echte Sternenhimmel über den Dächern: im Winter Orion, im Sommer die Milchstraße. Manchmal fällt eine Sternschnuppe. Tagsüber ziehen Möwen vorbei, im Herbst Blätter, im Sommer leuchten Glühwürmchen.
 
-Das Wetter im Bild erzählt den Tag: Nebel nach einer kurzen Nacht, Schnee oder Regen, wenn die Waage Wasser zeigt, Wind, wenn du viel gehst.
+Jedes Fenster ist 100 Gramm. Beim Fasten steigt der Mond. Nebel heißt kurze Nacht, Schnee oder Regen heißt Wasser auf der Waage, Wind heißt viele Schritte.
 
-Tipp auf das Haus: Dort steht, warum es gerade so aussieht, und du kannst dir ansehen, wie es am Ziel leuchtet.
+Tipp auf das Haus: Dort kannst du durch den Tag und durch das Jahr schieben und sehen, wie es am Ziel leuchtet. Die Bilder kommen mit dem nächsten Abgleich.
