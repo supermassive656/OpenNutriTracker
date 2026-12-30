@@ -11,6 +11,8 @@ import { setAlarm, msg } from '../native/env';
 import { closeDay, doUpdate, fastEnd, fastStart, flash, haus, letterDone, letters, markOff, markOut, markUp, now, open, points, sec, sheet, skip, say, state, tab, today, toggleFocus, trend, updateInfo } from '../app/store';
 import { Btn, Icon, Platte } from './kit';
 import { Szene } from './scene';
+import { Zeiger } from './koerper';
+import { MusterKarte } from './muster';
 
 const two = (n: number) => String(n).padStart(2, '0');
 
@@ -49,7 +51,7 @@ function act(step: Step, which: 'cta' | 'alt') {
     case 'waage': open('wiegen'); return;
     case 'raus': markOut(); return;
     case 'essen': case 'snack': case 'abend': open('essen', { step: step.id }); return;
-    case 'fasten': if (alt) skip('fasten'); else fastStart(); return;
+    case 'fasten': if (alt) skip('fasten'); else { fastStart(undefined, undefined, true); open('fasten'); } return;
     case 'warten': open('fasten', 'nachtragen'); return;
     case 'fertig': if (alt) open('essen', {}); else closeDay(); return;
     case 'woche': open('woche'); return;
@@ -128,12 +130,14 @@ export function Heute() {
       {s.modules.waage && <button type="button" class="haus-knopf" aria-label="Gewicht ansehen" onClick={() => { tab.value = 'gewicht'; }} />}
     </div>
     <Jetzt step={step} />
+    {f.on && !nacht && <Zeiger h={f.min / 60} goal={f.goalMin / 60} go={() => open('fasten')} />}
     {/* Nachts bleibt der Rest weg: Es gibt dann nichts zu tun und nichts zu lesen. */}
     {!nacht && <><Post />
     {u.kind === 'apk' && <section class="platte"><header><h2>Neue App-Datei</h2><span class="seite">{u.version}</span></header><p class="text">{u.notes}</p><div class="reihe" style="margin-top:14px"><Btn art="licht" onClick={() => { window.open(u.url, '_system'); void doUpdate(true); }}>Laden</Btn></div></section>}
     {s.focus && <section class="platte schritt" aria-label="Schritt der Woche"><button type="button" class={`kasten${s.focus.done ? ' an' : ''}`} aria-label={s.focus.done ? 'Wieder öffnen' : 'Geschafft'} onClick={toggleFocus}>{s.focus.done && <Icon n="haken" s={18} />}</button><button type="button" class={`zt${s.focus.done ? ' erledigt' : ''}`} onClick={() => open('woche')}><span>{s.focus.text}</span><small>Schritt der Woche</small></button></section>}
     <Band />
-    <Fenster /></>}
+    <Fenster />
+    <MusterKarte /></>}
   </>;
 }
 export { MIN, fastEnd };

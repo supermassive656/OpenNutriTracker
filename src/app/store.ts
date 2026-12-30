@@ -20,6 +20,7 @@ import { VERSION, applyUpdate, checkUpdate } from '../native/updates';
 import NEU from '../../NEU.md?raw';
 import { Geraet, msg, native } from '../native/env';
 import { fastState } from '../core/fast';
+import { findAll } from '../core/muster';
 
 // --- Zeit --------------------------------------------------------------
 let shift = 0; // nur für die Vorschau: eine andere Uhrzeit vortäuschen
@@ -35,7 +36,7 @@ export function tick() {
 
 // --- Oberfläche --------------------------------------------------------
 export type Tab = 'heute' | 'gewicht' | 'essen' | 'schlaf' | 'mehr';
-export type SheetName = 'wiegen' | 'hand' | 'essen' | 'fasten' | 'notiz' | 'training' | 'schlaf' | 'plan' | 'erinnern' | 'claude' | 'waage' | 'laden' | 'module' | 'wer' | 'ueber' | 'fddb' | 'health' | 'uebungen' | 'woche';
+export type SheetName = 'wiegen' | 'hand' | 'essen' | 'fasten' | 'notiz' | 'training' | 'schlaf' | 'plan' | 'erinnern' | 'claude' | 'waage' | 'laden' | 'module' | 'wer' | 'ueber' | 'fddb' | 'health' | 'uebungen' | 'woche' | 'muster';
 export interface SheetOpen { name: SheetName; arg?: unknown }
 export const tab = signal<Tab>('heute');
 export interface Toast { text: string; undo?: () => void; id: number }
@@ -98,6 +99,15 @@ export const line = computed(() => trendLine(points.value, today.value));
 const low = computed(() => { const from = state.value.profile.startDay; return line.value.filter((p) => p.day >= from).reduce<number | null>((a, p) => (a == null || p.kg < a ? p.kg : a), null); });
 export const haus = computed(() => { const p = state.value.profile; return house(p.startKg, p.goalKg, trend.value?.kg ?? null, low.value); });
 export const marks = computed(() => state.value.marks[today.value] ?? {});
+/** Die Muster-Suche. Rechnet nur neu, wenn sich die Daten geändert haben, nicht bei jedem Tipp. */
+let mKey: unknown[] = [], mVal: ReturnType<typeof findAll> | null = null;
+export const muster = computed(() => {
+  const s = state.value, k = [s.sleep, s.steps, s.meals, s.fasts, s.weights, s.marks, s.training, today.value];
+  if (!mVal || k.some((x, i) => x !== mKey[i])) { mKey = k; mVal = findAll(s, today.value); }
+  return mVal;
+});
+export const seenMuster = (ids: string[]) => set((s) => { const neu = ids.filter((i) => !s.muster.seen.includes(i)); return neu.length ? { ...s, muster: { ...s.muster, seen: [...s.muster.seen, ...neu] } } : s; });
+export const setCharts = (charts: State['muster']['charts']) => set((s) => ({ ...s, muster: { ...s.muster, charts } }));
 
 // --- Gewicht -----------------------------------------------------------
 export function addWeight(w: Omit<Weight, 't'> & { t?: string }, quiet = false) {
@@ -117,9 +127,10 @@ const ignore = (s: State, key: string) => ({ ...s.health, ignore: [...(s.health.
 export const removeWeight = (t: string) => setUndo((s) => ({ ...s, weights: s.weights.filter((w) => w.t !== t), health: s.weights.find((w) => w.t === t)?.src === 'health' ? ignore(s, t) : s.health }), 'Messung gelöscht.');
 
 // --- Fasten ------------------------------------------------------------
-export function fastStart(at?: Date, goal = state.value.plan.fastGoal) {
-  const n = nowDate(), t = at ?? guessStart(state.value, n), end = endOf(t, goal);
-  setUndo((s) => ({ ...s, fasts: startFast(s.fasts, t, goal), marks: unskip(s, 'fasten') }), end > n ? `Fasten läuft. Fertig ${when(end, n)}.` : `Fasten läuft seit ${clock(t)}.`);
+/** `still`: ohne Meldung, wenn das Blatt mit dem Bild ohnehin alles sagt. */
+export function fastStart(at?: Date, goal = state.value.plan.fastGoal, still = false) {
+  const n = nowDate(), t = at ?? guessStart(state.value, n), end = endOf(t, goal), fn = (s: State): State => ({ ...s, fasts: startFast(s.fasts, t, goal), marks: unskip(s, 'fasten') });
+  if (still) set(fn); else setUndo(fn, end > n ? `Fasten läuft. Fertig ${when(end, n)}.` : `Fasten läuft seit ${clock(t)}.`);
 }
 export function fastEnd(at?: Date) {
   const t = at ?? nowDate(), f = running(state.value);
@@ -271,7 +282,7 @@ export async function doHealth(force = false): Promise<string> {
   if (!native || !state.value.health.on || (!force && Date.now() - healthAt < 10 * MIN)) return '';
   healthAt = Date.now();
   try {
-    const h = await pullHealth(nowDate()), before = state.value;
+    const { uhr, last } = state.value.health, h = await pullHealth(nowDate(), uhr && last ? addDays(dayKey(last), -2) : undefined), before = state.value;
     set((s) => {
       const n = mergeHealth(s, h);
       n.marks = fillUps(n.sleep, n.marks, today.value, n.plan.wake.since);
@@ -294,7 +305,7 @@ export async function doUpdate(force = false) {
 
 declare const __DEMO__: boolean;
 export async function start(): Promise<void> {
-  const raw = __DEMO__ ? (await import('../../tests/ui/demo')).demo(nowDate(), { kcal: true, days: 60, startKg: 101, goalKg: 83, fasting: nowDate().getHours() < 12 || nowDate().getHours() > 18 }) : await load();
+  const raw = __DEMO__ ? (await import('../../tests/ui/demo')).demo(nowDate(), { kcal: true, days: 120, perDay: 0.06, startKg: 101, goalKg: 83, fasting: nowDate().getHours() < 12 || nowDate().getHours() > 18 }) : await load();
   batch(() => { if (raw) state.value = hydrate(raw, today.value); loaded.value = true; });
   if (__DEMO__) say('Vorschau mit ausgedachten Zahlen.');
 }

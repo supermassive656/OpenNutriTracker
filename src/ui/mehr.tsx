@@ -40,7 +40,7 @@ export function Mehr() {
     <div class="kopf"><h1>Mehr</h1></div>
     {u.kind === 'bereit' && <Platte title="Neue Version" side={u.version}><p class="text">{u.notes}</p><div class="reihe" style="margin-top:12px"><Btn art="licht" onClick={() => void applyUpdate()}>Jetzt neu starten</Btn></div></Platte>}
     <Merkzettel />
-    <Platte><Row icon="haus" title="Wochenblick" sub={s.focus && !s.focus.done ? s.focus.text : 'Sieben Tage und der eine Schritt'} onClick={() => open('woche')} /></Platte>
+    <Platte><Row icon="suche" title="Muster" sub="Was in deinen Daten zusammenhängt" onClick={() => open('muster')} /><Row icon="haus" title="Wochenblick" sub={s.focus && !s.focus.done ? s.focus.text : 'Sieben Tage und der eine Schritt'} onClick={() => open('woche')} /></Platte>
     {s.modules.training && <Training />}
     <Platte title="Verbunden">
       <Row icon="waage" title="Waage" value={s.scale.mac ? 'bereit' : s.scale.cak ? 'Schlüssel da' : 'einrichten'} onClick={() => open('waage')} />

@@ -14,12 +14,13 @@ import { Schlaf } from './schlaf';
 import { Mehr } from './mehr';
 import { Start } from './start';
 import { EssenBlatt, FastenBlatt, Hand, Notiz, SchlafBlatt, TrainingBlatt, Wiegen, Woche } from './tun';
+import { MusterBlatt } from './muster';
 import { ClaudeBlatt, Erinnern, Fddb, HealthBlatt, Laden, Module, PlanBlatt, Ueber, Uebungen, WaageBlatt, Wer } from './stellen';
 
 const TABS: [Tab, string, IconName][] = [['heute', 'Heute', 'haus'], ['gewicht', 'Gewicht', 'waage'], ['essen', 'Essen', 'teller'], ['schlaf', 'Schlaf', 'mond'], ['mehr', 'Mehr', 'mehr']];
 const PAGES: Record<Tab, ComponentType> = { heute: Heute, gewicht: Gewicht, essen: Essen, schlaf: Schlaf, mehr: Mehr };
 const SHEETS: Record<SheetName, ComponentType<{ arg?: unknown }>> = {
-  wiegen: Wiegen, hand: Hand, essen: EssenBlatt, fasten: FastenBlatt, notiz: Notiz, training: TrainingBlatt, schlaf: SchlafBlatt, woche: Woche,
+  wiegen: Wiegen, hand: Hand, essen: EssenBlatt, fasten: FastenBlatt, notiz: Notiz, training: TrainingBlatt, schlaf: SchlafBlatt, woche: Woche, muster: MusterBlatt,
   plan: PlanBlatt, erinnern: Erinnern, claude: ClaudeBlatt, waage: WaageBlatt, laden: Laden, module: Module, wer: Wer, ueber: Ueber, fddb: Fddb, health: HealthBlatt, uebungen: Uebungen,
 };
 

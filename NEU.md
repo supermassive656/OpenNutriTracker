@@ -1,1 +1,1 @@
-Am Knopf „Fasten starten“ steht jetzt, wann du fertig wärst. Tippst du drauf, siehst du die Endzeit für jede Dauer und kannst genau bis zum Mittagessen fasten. Abends kommt eine Nachricht mit der Endzeit, wenn noch kein Fasten läuft.
+Beim Fasten zeigt jetzt ein Bild, was im Körper passiert. Es ändert sich langsam mit den Stunden. Zieh mit dem Finger über den Balken, um vorauszuschauen, oder tipp auf ein Feld. Neu unter Mehr ist „Muster“: Die App sucht in deinen Daten nach Zusammenhängen, und du kannst eigene Charts bauen. Schritte zählen jetzt wie auf deiner Uhr.

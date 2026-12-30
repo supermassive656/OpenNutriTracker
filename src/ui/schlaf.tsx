@@ -34,6 +34,7 @@ export function Schlaf() {
       {st && st.n > 4 && <p class="leer" style="margin-top:8px">Aufwachzeit schwankt um {fmtDur(st.spread)} nach beiden Seiten.</p>}
     </Platte>
     <Platte>
+      <Row icon="suche" title="Muster" sub="Was mit deinem Schlaf zusammenhängt" onClick={() => open('muster')} />
       <Row icon="stift" title="Nacht von Hand eintragen" onClick={() => open('schlaf', 'nacht')} />
       <Row icon="kabel" title={s.health.on ? 'Jetzt aus Health Connect holen' : 'Uhr verbinden'} sub={s.health.on ? undefined : 'Garmin schickt Schlaf und Schritte von selbst'} onClick={() => { if (!s.health.on || !native) open('health'); else void doHealth(true).then(say); }} />
       <Row icon="regler" title="Zeiten ändern" value={`${w.now}, aus um ${s.plan.screensOff}`} onClick={() => open('plan')} />

@@ -76,12 +76,15 @@ export interface State {
   scale: ScaleCfg;
   diag?: { at: string; ok: boolean; lines: string[] }; // letzter Ablauf an der Waage, ohne Schlüssel
   reminders: Reminders;
-  health: { on: boolean; last?: string; ignore?: string[] }; // ignore: dort gelesen, hier gelöscht
+  health: { on: boolean; last?: string; ignore?: string[]; uhr?: boolean }; // ignore: dort gelesen, hier gelöscht. uhr: Schritte sind schon auf die Uhr umgestellt
   sync: { repo: string; token?: string; branch?: string; last?: string; seen: string[]; took?: string[]; error?: string };
   focus?: { text: string; since: string; done?: string }; // der eine Schritt für diese Woche
   theme: 'auto' | 'hell' | 'dunkel';
   exported?: string;
+  muster: { seen: string[]; charts: ChartPick[] }; // schon gezeigte Muster, gemerkte Charts
 }
+/** Ein selbst gebauter Chart: y je nach x. x ist eine Größe, 'datum' oder 'wochentag'. */
+export interface ChartPick { y: string; x: string; lag: 0 | 1 }
 
 const EVERY = [0, 1, 2, 3, 4, 5, 6];
 
@@ -116,6 +119,7 @@ export function defaults(today: string): State {
     health: { on: false },
     sync: { repo: '', seen: [] },
     theme: 'auto',
+    muster: { seen: [], charts: [] },
   };
 }
 
@@ -147,6 +151,7 @@ export function hydrate(raw: unknown, today: string): State {
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
     .filter((f, i, all) => f.end || i === all.length - 1);
   s.exercises = arr<Exercise>(s.exercises);
+  s.muster = { seen: arr<string>(s.muster?.seen), charts: arr<ChartPick>(s.muster?.charts).filter((c) => typeof c.x === 'string' && typeof c.y === 'string') };
   return s;
 }
 const arr = <T>(x: unknown): T[] => (Array.isArray(x) ? (x as T[]) : []);

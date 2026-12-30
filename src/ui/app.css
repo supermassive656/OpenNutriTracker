@@ -1,5 +1,8 @@
 @import '@fontsource-variable/sofia-sans';
 @import '@fontsource-variable/sofia-sans-condensed';
+/* Nur für das Fastenbild im Stil alter Videospiele */
+@font-face { font-family: 'Press Start 2P'; src: url('@fontsource/press-start-2p/files/press-start-2p-latin-400-normal.woff2') format('woff2'); font-display: block; }
+@font-face { font-family: 'VT323'; src: url('@fontsource/vt323/files/vt323-latin-400-normal.woff2') format('woff2'); font-display: block; }
 
 /* Farben: Beton, Meer, Fensterlicht. Licht heißt immer: geschafft oder "hier drücken". */
 :root {
@@ -183,3 +186,26 @@ ul.liste { list-style: none; padding: 0; } label.btn { cursor: pointer; }
 .start .ziffern { letter-spacing: -.02em; } .start main { padding: 0; } .start .platte { padding-bottom: 32px; } .start .uhr p { max-width: 11em; }
 .schritt { display: flex; align-items: center; gap: 14px; padding: 13px 20px; } .schritt .zt { flex: 1; text-align: left; display: flex; flex-direction: column; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
 .wochenwert { font-size: 21px; font-weight: 650; color: var(--tinte); }
+
+/* --- Das Fastenbild --- */
+.acht { display: block; position: relative; background: #15133d; overflow: hidden; } .acht canvas { display: block; width: 100%; }
+.acht::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgb(0 0 0 / .16) 0 1px, transparent 1px 3px); }
+.inhalt > .acht { margin: 0 -20px; }
+.acht input { position: absolute; z-index: 1; left: -2px; width: calc(100% + 4px); bottom: 14px; height: 52px; margin: 0; opacity: 0; appearance: none; -webkit-appearance: none; touch-action: pan-y; cursor: ew-resize; } .acht input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 52px; }
+.acht:has(input:focus-visible) { outline: 3px solid var(--see); outline-offset: -3px; }
+.stadium { min-height: 118px; display: flex; flex-direction: column; gap: 4px; } .stadium p { text-wrap: pretty; } .stadium .leer { padding: 0; }
+.ziel h3 { font-size: 27px; font-weight: 700; margin: 0; } .ziel p { color: var(--tinte2); font-size: 17px; }
+.zeiger { display: block; width: 100%; background: var(--platte); border-top: 3px solid var(--fuge); text-align: left; } .zeiger .danach { padding: 11px 20px 13px; flex-wrap: nowrap; align-items: baseline; } .zeiger .danach span { text-align: right; font-variant-numeric: tabular-nums; }
+.stadien { list-style: none; padding: 0; display: flex; flex-direction: column; } .stadien li { display: grid; grid-template-columns: 44px 1fr; gap: 0 14px; padding: 16px 0 14px; border-top: 1px solid var(--fuge); } .stadien li:first-child { border-top: 0; padding-top: 4px; } .stadien canvas { margin-top: 2px; } .stadien h3 { margin: 0; } .stadien p { margin-top: 4px; }
+.stadien .wann { color: var(--tinte2); font-size: 15px; margin-top: 2px; font-variant-numeric: tabular-nums; } .stadien .jetzt-hier h3::after { content: 'jetzt'; font: 640 13px var(--text); margin-left: 9px; padding: 2px 8px 1px; border-radius: 4px; background: var(--licht); color: var(--auf-licht); vertical-align: 2px; }
+.quelle { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; font-size: 14.5px; color: var(--tinte2); } .quelle .link { font-size: 14.5px; margin: 0; padding: 7px 0; font-weight: 560; }
+
+/* --- Muster --- */
+.funde { display: flex; flex-direction: column; margin: 0 -20px; } .fund { border-top: 3px solid var(--fuge); } .funde .fund:last-child { border-bottom: 3px solid var(--fuge); }
+.fund > button { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 14px 20px 13px; text-align: left; } .fund > button .zt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .fund > button b { font-size: 17px; line-height: 1.3; text-wrap: pretty; } .fund > button small { font-size: 15px; font-variant-numeric: tabular-nums; }
+.fund-bild { padding: 0 20px 16px; display: flex; flex-direction: column; gap: 10px; } .fund-bild > .lesezeile { margin-bottom: -4px; }
+.marke-klein { flex: none; max-width: 98px; text-align: center; font-size: 13px; line-height: 1.2; font-weight: 600; padding: 5px 9px 4px; border-radius: 4px; background: var(--platte2); color: var(--tinte2); } .marke-klein.an { background: var(--wahl); color: var(--auf-wahl); }
+.wahl { position: relative; display: block; } .wahl select { appearance: none; -webkit-appearance: none; width: 100%; min-height: 50px; padding: 10px 34px 10px 14px; border-radius: 6px; border: 1.5px solid var(--rand); background: var(--platte); color: inherit; font: inherit; font-size: 17px; text-overflow: ellipsis; } .wahl select:focus { outline: none; border-color: var(--see); box-shadow: 0 0 0 1px var(--see); } .wahl .icon { position: absolute; right: 10px; top: 50%; transform: translateY(-50%) rotate(90deg); pointer-events: none; color: var(--tinte2); }
+.liste.schmal .zeile { min-height: 44px; padding: 8px 0; } .liste.schmal .zeile .zt b { font-weight: 460; } .liste.schmal .zeile .zw { font-size: 16px; }
+.regeln { padding-left: 20px; display: flex; flex-direction: column; gap: 9px; font-size: 15.5px; }
+.diagramm .halo { paint-order: stroke; stroke: var(--platte); stroke-width: 4px; stroke-linejoin: round; font-size: 13.5px; }

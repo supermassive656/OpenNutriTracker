@@ -18,6 +18,8 @@ export default [
   { name: 'schlaf-dunkel', at: eve, go: seq(tab('Schlaf'), async (p) => { await p.getByRole('radio', { name: '28 Nächte' }).click(); }), full: true },
   { name: 'mehr', at: day, go: tab('Mehr'), full: true },
   { name: 'blatt-fasten', at: eve, go: tap('Beenden') },
+  { name: 'fasten-stadien', at: eve, go: tap('Beenden', 'Was wann passiert') },
+  { name: 'muster', at: day, demo: { fasting: false, days: 120 }, go: seq(tab('Mehr'), tap(/^Muster/)), h: 1500 },
   { name: 'blatt-faststart', at: day, demo: eat, go: tap(/^Fasten starten/) },
   { name: 'plan-abend', at: T + '18:48:10+01:00', demo: eat, go: tap(/^Fasten starten/) },
   { name: 'plan-frueh', at: T + '11:20:10+01:00', demo: eat, go: tap(/^Fasten starten/) },

@@ -22,6 +22,7 @@ import { Foto } from './essen';
 import { KINDS } from './mehr';
 import { BIG3, Figur, plan3 } from './big3';
 import { week } from '../core/week';
+import { Koerper, Stadien } from './koerper';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 const local = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${clock(d)}`;
@@ -58,22 +59,23 @@ function FastenPlan({ late }: { late: boolean }) {
     <Dauer start={start} value={h} set={pick} />
     <Gruppe label="Ab wann"><Chips label="Ab wann" list={[['jetzt', 'Jetzt', clock(t)], ...(alt ? [['alt', alt.what, `${tagwort(alt.at)}${clock(alt.at)}`] as const] : []), ['zeit', 'Andere Zeit', von === 'zeit' ? `${tagwort(start)}${clock(start)}` : 'wählen']]} value={von} set={setVon} /></Gruppe>
     {von === 'zeit' && <Time label="Angefangen um" value={zeit} set={setZeit} />}
-    <Btn art="licht" onClick={() => { fastStart(von === 'jetzt' ? nowDate() : start, h); close(); }}>Fasten starten</Btn>
+    <Btn art="licht" onClick={() => fastStart(von === 'jetzt' ? nowDate() : start, h, true)}>Fasten starten</Btn>
     <p class="leer">Trägst du die nächste Mahlzeit ein, hält der Timer von selbst an.</p>
   </Sheet>;
 }
 
 function FastenLauf() {
   const s = state.value, t = sec.value, f = fastState(s, t), run = running(s);
-  const [end, setEnd] = useState<string | null>(null);
+  const [end, setEnd] = useState<string | null>(null), [mehr, setMehr] = useState(false);
   if (!f.on || !run) return null;
-  const x = Math.floor((t.getTime() - f.start.getTime()) / 1000);
+  if (mehr) return <Stadien start={f.start} back={() => setMehr(false)} />;
   return <Sheet title="Fasten läuft">
-    <div class="mitte"><p class="riesig">{Math.floor(x / 3600)}:{p2(Math.floor((x % 3600) / 60))}<small>{p2(x % 60)}</small></p><p class="unterzeile">{f.done ? `Fertig seit ${clock(f.goalAt)}.` : `Fertig ${when(f.goalAt, t)}, noch ${fmtDur(f.goalMin - f.min)}.`} {fits(s.plan, f.start, run.goal)}</p></div>
-    <div class="balken gross"><i class="licht" style={{ width: `${f.part * 100}%` }} /></div>
+    <Koerper start={f.start} goal={run.goal} h={f.min / 60} />
+    <div class="ziel"><h3>{f.done ? `Fertig seit ${clock(f.goalAt)}` : `Fertig ${when(f.goalAt, t)}`}</h3><p>{f.done ? `${fmtDur(f.min)} gefastet.` : `Noch ${fmtDur(f.goalMin - f.min)}.`} {fits(s.plan, f.start, run.goal)}</p></div>
     <Btn art="licht" onClick={() => { fastEnd(); close(); }}>Jetzt beenden</Btn>
     {end == null ? <Btn onClick={() => setEnd(clock(t))}>Ich habe schon früher gegessen</Btn>
       : <div class="reihe unten"><Time label="Gegessen um" value={end} set={setEnd} /><Btn art="licht" onClick={() => { const d = lastAt(end, t); if (d <= f.start) return say('Das wäre vor dem Beginn.'); fastEnd(d); close(); }}>Beenden</Btn></div>}
+    <Btn onClick={() => setMehr(true)}>Was wann passiert</Btn>
     <Dauer start={f.start} value={run.goal} set={(goal) => editFast(run, { goal })} />
     <When label="Angefangen" value={f.start} set={(d) => { if (d < nowDate()) editFast(run, { start: d.toISOString() }); }} />
     <Btn art="leise" onClick={() => { removeFast(run); close(); }}>Diesen Lauf verwerfen</Btn>
