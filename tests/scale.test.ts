@@ -8,7 +8,7 @@ const C1 = 'CA4946D061C9FE534F6044F930EBB69B', C2 = 'FBCE6E2B4BAF80ED969BA26B4A4
 const keys = { cak: '000102030405060708090a0b0c0d0e0f', c1: C1, c2: C2 };
 const mac = '38:1E:C7:66:08:D3';
 const user = { male: true, age: 40, height: 180, kg: 86 };
-const fast = { auth: 200, manager: 50, user: 50, poll: 20, polls: 20, grace: 100 };
+const fast = { auth: 200, manager: 50, user: 50, poll: 20, polls: 20, grace: 100, still: 60 };
 
 describe('echte Aufzeichnung einer Scale 3', () => {
   const join = (reply: boolean, ...f: string[]) => { const c = new P.Collector(reply); let r = null; for (const x of f) r = c.feed(P.fromHex(x)); return r!; };
@@ -65,6 +65,12 @@ describe('ganze Wiegung gegen eine simulierte Waage', () => {
     expect(phases).toEqual(['anmelden', 'profil', 'messen', 'fertig']);
     expect([sim.user![62], sim.user![63], sim.user![64]]).toEqual([1, 40, 180]);
   });
+  it('schreibt einen Ablauf mit, der keine Schlüssel und keine Adresse enthält', async () => {
+    const log: string[] = []; await weigh(new SimScale({ mac, keys, kg: 80, ohm: 500 }), { onLog: (l) => log.push(l) });
+    const t = log.join('\n').toLowerCase();
+    expect(t).toContain('> requestauth'); expect(t).toContain('< workkey 1 = 0'); expect(t).toContain('< realtime verschlüsselt');
+    for (const s of [...Object.values(keys), mac, mac.replace(/:/g, '')]) expect(t).not.toContain(s.toLowerCase());
+  });
   it('nimmt das Zusatzbyte neuer Firmware hin', async () => {
     expect((await weigh(new SimScale({ mac, keys, kg: 80, ohm: 500, extraByte: true }))).kg).toBe(80);
   });
@@ -80,14 +86,24 @@ describe('ganze Wiegung gegen eine simulierte Waage', () => {
     expect(e).toBeInstanceOf(ScaleError); expect(e.code).toBe('schluessel');
   });
   it('meldet Verbindungsabbruch statt zu hängen', async () => {
-    for (const dropAfter of ['anmelden', 'messen'] as const) {
-      const e = await weigh(new SimScale({ mac, keys, kg: 80, ohm: 500, steps: 50, dropAfter })).catch((x) => x);
-      expect(e.code).toBe('verbindung');
-    }
+    const e = await weigh(new SimScale({ mac, keys, kg: 80, dropAfter: 'anmelden' })).catch((x) => x);
+    expect(e.code).toBe('verbindung');
+  });
+  it('verwirft eine schwankende Zahl beim Absteigen, behält aber eine ruhige', async () => {
+    const bad = await weigh(new SimScale({ mac, keys, kg: 80, values: [62, 84.1, 71.3], dropAfter: 'messen' })).catch((x) => x);
+    expect(bad.code).toBe('verbindung');
+    expect((await weigh(new SimScale({ mac, keys, kg: 80, values: [84, 80.4, 80.05, 80], dropAfter: 'messen' }))).kg).toBe(80);
+    expect((await weigh(new SimScale({ mac, keys, kg: 80, values: [80], dropAfter: 'messen' }))).kg).toBe(80);
+  });
+  it('wartet nicht ewig auf den Widerstand, wenn die Zahl längst steht', async () => {
+    expect((await weigh(new SimScale({ mac, keys, kg: 80, values: [79.9, 80, 80], mute: true }))).kg).toBe(80);
+  });
+  it('versteht auch die genormte Meldung ohne Rahmen', async () => {
+    expect((await weigh(new SimScale({ mac, keys, kg: 80, values: [80.25, 80.25], raw: true, mute: true }))).kg).toBe(80.25);
   });
   it('lässt sich abbrechen', async () => {
     const ac = new AbortController(); setTimeout(() => ac.abort(), 30);
-    const e = await weigh(new SimScale({ mac, keys, kg: 80, steps: 1e6 }), { signal: ac.signal }).catch((x) => x);
+    const e = await weigh(new SimScale({ mac, keys, kg: 80, values: Array(500).fill(80) }), { signal: ac.signal, timing: { ...fast, still: 5000 } }).catch((x) => x);
     expect(e.code).toBe('verbindung');
   });
 });

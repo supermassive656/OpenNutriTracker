@@ -15,7 +15,7 @@ import { SimScale } from '../scale/sim';
 import { Geraet, msg, native } from '../native/env';
 import { http } from '../native/http';
 import { photoSrc, savePhoto } from '../native/storage';
-import { sharePhoto, shareText } from '../native/share';
+import { copyText, sharePhoto, shareText } from '../native/share';
 import { addMeal, addNote, addTraining, addWeight, close, editFast, editMeal, fastEnd, fastStart, haus, keepFood, markUp, marks, nowDate, open, removeFast, removeMeal, say, sec, set, setFocus, setGoal, setSleep, state, today, trend } from '../app/store';
 import { Btn, Chips, Field, Icon, Num, Row, Sheet, Switch, Time } from './kit';
 import { Foto } from './essen';
@@ -89,16 +89,19 @@ export function Wiegen() {
   const run = async () => {
     ac.current?.abort(); const c = (ac.current = new AbortController());
     setErr(''); setDone(null); setLive(null); setPh('suchen');
+    const t0 = Date.now(), lines: string[] = [], log = (l: string) => { if (lines.length < 220) lines.push(`${((Date.now() - t0) / 1000).toFixed(1)} ${l}`); };
+    const keep = (ok: boolean) => { if (lines.length) set((x) => ({ ...x, diag: { at: nowDate().toISOString(), ok, lines } }), { quiet: true }); };
     try {
-      const o = { user, onPhase: setPh, onLive: (r: Reading) => setLive(r.kg), signal: c.signal };
+      const o = { user, onPhase: setPh, onLive: (r: Reading) => { log(`Zahl ${r.kg}${r.ohm ? ' mit Widerstand' : ''}`); setLive(r.kg); }, onLog: log, signal: c.signal };
       const { reading, mac } = native
         ? await weigh({ mac: sc.mac, keys: { cak: sc.cak!, c1: sc.c1!, c2: sc.c2! }, ...o })
         : await pretend(o, user.kg);
+      keep(true);
       if (c.signal.aborted) return;
       if (native) set((x) => ({ ...x, scale: { ...x.scale, mac, last: nowDate().toISOString() } }));
       const last = trend.value?.kg;
       if (last && Math.abs(reading.kg - last) > 7) setAsk(reading); else take(reading);
-    } catch (e) { if (!c.signal.aborted) setErr(e instanceof ScaleError ? e.message : msg(e)); }
+    } catch (e) { const m = e instanceof ScaleError ? e.message : msg(e); log(m); keep(false); if (!c.signal.aborted) setErr(m); }
   };
   useEffect(() => { if (ready) void run(); return () => ac.current?.abort(); }, []);
 
@@ -113,12 +116,12 @@ export function Wiegen() {
     </div>
     {done ? <div class="reihe voll"><Btn onClick={() => { const b = before.current; if (b) set((x) => ({ ...x, weights: b.weights, profile: b.profile })); close(); }}>Verwerfen</Btn><Btn art="licht" onClick={close}>Fertig</Btn></div>
       : ask ? <div class="reihe voll"><Btn onClick={() => setAsk(null)}>Nein, verwerfen</Btn><Btn art="licht" onClick={() => take(ask)}>Ja, eintragen</Btn></div>
-        : err ? <><Btn art="licht" onClick={() => void run()}>Noch einmal</Btn><Btn onClick={() => open('hand')}>Von Hand eintragen</Btn></>
+        : err ? <><Btn art="licht" onClick={() => void run()}>Noch einmal</Btn><Btn onClick={() => open('hand')}>Von Hand eintragen</Btn>{state.value.diag && <Btn art="leise" onClick={() => void copyText(`Waage, ${state.value.diag!.at}\n${state.value.diag!.lines.join('\n')}`).then(() => say('Ablauf kopiert. Schick ihn Claude, dann lässt sich der Fehler finden.'))}>Ablauf für Claude kopieren</Btn>}</>
           : <Btn onClick={close}>Abbrechen</Btn>}
   </Sheet>;
 }
 /** Im Browser gibt es keine Waage: Dort zeigt eine nachgebaute, wie es aussieht. */
-async function pretend(o: { user: { male: boolean; age: number; height: number; kg: number }; onPhase: (p: LivePhase) => void; onLive: (r: Reading) => void; signal: AbortSignal }, near: number) {
+async function pretend(o: { user: { male: boolean; age: number; height: number; kg: number }; onPhase: (p: LivePhase) => void; onLive: (r: Reading) => void; onLog: (l: string) => void; signal: AbortSignal }, near: number) {
   const mac = 'AA:BB:CC:DD:EE:FF', k = (c: string) => c.repeat(32), keys = { cak: k('1'), c1: k('2'), c2: k('3') };
   await new Promise((r) => setTimeout(r, 1400)); o.onPhase('verbinden'); await new Promise((r) => setTimeout(r, 500));
   const sim = new SimScale({ mac, keys, kg: Math.round((near - 0.3) * 20) / 20, fat: 27.4, ohm: 512, steps: 7, every: 260 });

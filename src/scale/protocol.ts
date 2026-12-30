@@ -155,6 +155,13 @@ export function reading(p: Uint8Array, stored = false): Reading | null {
   return r.kg > 0 ? r : null;
 }
 
+/** Genormte Gewichtsmeldung (0x2A9D), falls die Waage statt der eigenen nur diese schickt. */
+export function standardWeight(p: Uint8Array): Reading | null {
+  if (p.length < 3) return null;
+  const raw = p[1]! | (p[2]! << 8), kg = p[0]! & 1 ? raw * 0.01 * 0.45359237 : raw * 0.005;
+  return kg > 5 && kg < 400 ? { kg: Math.round(kg * 100) / 100 } : null;
+}
+
 /** Erkennt die Scale 3 am Funknamen. Die Pro-Modelle sprechen denselben Dialekt anders. */
 export function isScale3(name: string | undefined): boolean {
   const n = (name ?? '').toUpperCase();

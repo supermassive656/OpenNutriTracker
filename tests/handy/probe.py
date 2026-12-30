@@ -101,6 +101,11 @@ def main(apk):
     sh('input keyevent KEYCODE_BACK'); time.sleep(1); sh('input keyevent KEYCODE_BACK'); time.sleep(1); alive()
     # Health Connect fragt nach den Rechten
     tap('^Mehr$'); sh('input swipe 500 1700 500 700 200'); time.sleep(1); tap('Uhr und FDDB'); shot('24-health'); alive()
+    tap('^Erlauben$'); time.sleep(5); shot('24b-rechte'); print('Rechte:', [t for t in texts() if t][:14])
+    tap('(?i)^allow all', 5, must=False); time.sleep(1); tap('^Allow$', 5, must=False); time.sleep(5); shot('24c-gelesen'); print('Danach:', [t for t in texts() if re.search('Gelesen|erlaubt|frei|Health Connect', t)][:5])
+    for _ in range(3):
+        if find('^(Uhr und FDDB|Mehr)$', 2): break
+        sh('input keyevent KEYCODE_BACK'); time.sleep(1.5)
     # Wecker
     tap('Schließen', must=False); tap('^Schlaf$'); tap('^Wecker stellen$'); time.sleep(3); shot('25-wecker'); print('Wecker:', [l.strip() for l in sh('dumpsys alarm | grep -iE "deskclock|ALARM_CLOCK|alarmclock"').splitlines()][:4]); alive()
     sh('input keyevent KEYCODE_HOME'); launch()

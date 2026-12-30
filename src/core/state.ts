@@ -74,6 +74,7 @@ export interface State {
   training: Training[];
   notes: Note[];
   scale: ScaleCfg;
+  diag?: { at: string; ok: boolean; lines: string[] }; // letzter Ablauf an der Waage, ohne Schlüssel
   reminders: Reminders;
   health: { on: boolean; last?: string; ignore?: string[] }; // ignore: dort gelesen, hier gelöscht
   sync: { repo: string; token?: string; branch?: string; last?: string; seen: string[]; error?: string };
