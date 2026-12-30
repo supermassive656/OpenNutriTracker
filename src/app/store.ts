@@ -2,7 +2,7 @@
 import { batch, computed, signal } from '@preact/signals';
 import type { Fast, Meal, NoteKind, Plan, Sleep, State, Training, Weight } from '../core/state';
 import { defaults, hydrate, uid } from '../core/state';
-import { MIN, addDays, clock, dayKey, fmtDur, kg } from '../core/time';
+import { MIN, addDays, clock, dateKey, dayKey, fmtDur, kg } from '../core/time';
 import { daily, house, trendAt, trendLine } from '../core/trend';
 import { endFast, endOf, guessStart, running, startFast, when } from '../core/fast';
 import { advanceWake } from '../core/plan';
@@ -305,6 +305,8 @@ export async function doUpdate(force = false) {
 
 declare const __DEMO__: boolean;
 export async function start(): Promise<void> {
+  // Die Vorschau beginnt morgens, da läuft gerade ein Fasten und es gibt am meisten zu sehen.
+  if (__DEMO__ && !new URLSearchParams(location.search).get('t')) setClock(`${dateKey(new Date())}T09:40:00`);
   const raw = __DEMO__ ? (await import('../../tests/ui/demo')).demo(nowDate(), { kcal: true, days: 120, perDay: 0.06, startKg: 101, goalKg: 83, fasting: nowDate().getHours() < 12 || nowDate().getHours() > 18 }) : await load();
   batch(() => { if (raw) state.value = hydrate(raw, today.value); loaded.value = true; });
   if (__DEMO__) say('Vorschau mit ausgedachten Zahlen.');

@@ -87,17 +87,19 @@ const rnd = (i: number) => { let x = Math.imul(i ^ 0x5bd1e995, 0x85ebca6b); x ^=
 
 // --- Stift ---------------------------------------------------------------------
 type Ctx = CanvasRenderingContext2D;
-interface Pen { c: Ctx; u: number; dpr: number; w: number; R: (x: number, y: number, w: number, h: number, col: string) => void; text: (s: string, x: number, y: number, size: number, col: string, o?: { right?: boolean; mid?: boolean; shade?: string | null }) => number }
+interface Pen { c: Ctx; u: number; dpr: number; w: number; dot: (size: number) => number; R: (x: number, y: number, w: number, h: number, col: string) => void; text: (s: string, x: number, y: number, size: number, col: string, o?: { right?: boolean; mid?: boolean; shade?: string | null }) => number }
 function pen(c: Ctx, w: number, dpr: number): Pen {
   const u = U * dpr;
+  // Ein Schriftpunkt soll genau auf Gerätepixel fallen. Wo das die Größe zu sehr ändern würde, bleibt es bei der krummen Zahl.
+  const dot = (size: number) => { const q = (size * dpr) / 8, r = Math.round(q); return r && Math.abs(r / q - 1) < 0.16 ? r : q; };
   const R: Pen['R'] = (x, y, bw, bh, col) => { c.fillStyle = col; const a = Math.round(x * u), b = Math.round(y * u); c.fillRect(a, b, Math.round((x + bw) * u) - a, Math.round((y + bh) * u) - b); };
   const text: Pen['text'] = (s, x, y, size, col, o = {}) => {
-    const px = Math.max(1, Math.round((size * dpr) / 8)), len = s.length * 8 * px - px, x0 = Math.round(x * u - (o.right ? len : o.mid ? len / 2 : 0)), y0 = Math.round(y * u) + 7 * px;
+    const px = dot(size), len = s.length * 8 * px - px, x0 = Math.round(x * u - (o.right ? len : o.mid ? len / 2 : 0)), y0 = Math.round(y * u) + 7 * px;
     c.font = `${8 * px}px "Press Start 2P"`; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
     if (o.shade !== null) { c.fillStyle = o.shade ?? INK; c.fillText(s, x0 + px, y0 + px); }
     c.fillStyle = col; c.fillText(s, x0, y0); return len / u;
   };
-  return { c, u, dpr, w, R, text };
+  return { c, u, dpr, w, dot, R, text };
 }
 function icon({ R }: Pen, id: Pic, cx: number, cy: number, flip = false, big = 0) {
   const { c, hi, lo, b } = ICON[id], bw = b[0]!.length, bh = b.length, x0 = Math.round(cx - bw / 2), y0 = Math.round(cy - bh / 2) - big;
@@ -120,7 +122,7 @@ function body(p: Pen, t: Tile, h: number, k: number, sel: boolean) {
     const near = h >= 18 ? 1 : h >= 14 ? 0.5 : 0;
     R(x, y, T, T, '#2B2944'); for (let i = 0; i < T; i += 4) { const col = sel ? '#FFFFFF' : near ? '#A7A2DC' : '#6E6A99', n = Math.min(2, T - i); R(x + i, y, n, 1, col); R(x + i, y + T - 1, n, 1, col); R(x, y + i, 1, n, col); R(x + T - 1, y + i, 1, n, col); }
     const ink = near === 1 ? '#D6D2FF' : near ? '#A9A4DA' : '#8782B8';
-    text('AUTO-', x + 3, y + 3.5, 8, ink); text('PHAGIE', x + 3, y + 9, 8, ink); text('?', x + T / 2 + 0.5, y + 16.5, 20, near === 1 ? '#FFFFFF' : ink, { mid: true });
+    text('AUTO-', x + T / 2, y + 3.5, 8, ink, { mid: true }); text('PHAGIE', x + T / 2, y + 9, 8, ink, { mid: true }); text('?', x + T / 2 + 0.5, y + 16.5, 20, near === 1 ? '#FFFFFF' : ink, { mid: true });
     return;
   }
   R(x, y, T, T, BLUE);
@@ -170,11 +172,11 @@ export function draw(c: Ctx, w: number, dpr: number, o: Look) {
   if (o.h >= o.goal && !o.peek) sparks(p, w - 6 - 36, 7, k + 4, 777);
 
   // Überschrift links, Uhr rechts, wie im Video
-  const name = (over ? 'Essenszeit' : st.name).toUpperCase(), tw = (name.length * 8 * Math.max(1, Math.round((9 * dpr) / 8))) / p.u;
+  const name = (over ? 'Essenszeit' : st.name).toUpperCase(), tw = (name.length * 8 * p.dot(9)) / p.u;
   R(7.5, 8.5, tw + 7, 12.5, INK); R(6, 7, tw + 7, 12.5, GOLD); R(7, 8, tw + 5, 10.5, '#0B0A22'); text(name, 10, 11, 9, GOLD);
   const lw = Math.min(72, w - 6 - (g.X(2) + T + 5)), lx = w - 6 - lw;
   R(lx + 1.5, 8.5, lw, 30, INK); R(lx, 7, lw, 30, '#6E7F3E'); R(lx + 1, 8, lw - 2, 28, '#1D2B16'); text(o.peek ? 'VORSCHAU' : o.h >= o.goal ? 'GESCHAFFT' : 'STUNDEN', lx + 4, 10.5, 7, '#8FA65A', { shade: null });
-  const fs = Math.max(1, Math.round((((lw - 13) / 2) * p.u) / 20)) * 20, H = Math.floor(o.h + 1e-6), M = Math.floor((o.h - H) * 60 + 1e-6), ds = `${H}${k % 8 < 5 || o.peek ? ':' : ' '}${String(M).padStart(2, '0')}`;
+  const q20 = (((lw - 13) / 2) * p.u) / 20, fs = (Math.abs(Math.round(q20) / q20 - 1) < 0.12 ? Math.round(q20) : q20) * 20, H = Math.floor(o.h + 1e-6), M = Math.floor((o.h - H) * 60 + 1e-6), ds = `${H}${k % 8 < 5 || o.peek ? ':' : ' '}${String(M).padStart(2, '0')}`;
   c.font = `${fs}px VT323`; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillStyle = GREEN;
   const cw = Math.round(fs * 0.4), dx = Math.round((lx + lw - 4) * p.u) - ds.length * cw; [...ds].forEach((ch, i) => c.fillText(ch, dx + i * cw, Math.round(34 * p.u)));
 
