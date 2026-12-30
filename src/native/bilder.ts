@@ -33,7 +33,10 @@ export async function holeAlbum(cfg: SyncCfg, f: typeof fetch): Promise<boolean>
   const da = await ordner(cfg, DIR, f); if (!da.some((x) => x.name === 'paket.json')) return false;
   const alt = (await liste())?.dateien ?? {}, neu = Object.fromEntries(da.map((x) => [x.name, x.sha])), los = da.filter((x) => alt[x.name] !== x.sha);
   if (!los.length && Object.keys(alt).length === da.length) return false;
-  for (const x of los) await Filesystem.writeFile({ path: ort(x.name, x.sha), directory: Directory.Data, data: await blob(cfg, x.sha, f), recursive: true });
+  // Vier gleichzeitig. Was von einem abgebrochenen Versuch schon da ist, wird nicht noch einmal geholt.
+  await Filesystem.mkdir({ path: DIR, directory: Directory.Data, recursive: true }).catch(() => undefined);
+  const hole = async (x: { name: string; sha: string }) => { const path = ort(x.name, x.sha), schon = await Filesystem.stat({ path, directory: Directory.Data }).then((s) => s.size > 0, () => false); if (!schon) await Filesystem.writeFile({ path, directory: Directory.Data, data: await blob(cfg, x.sha, f), recursive: true }); };
+  for (let i = 0; i < los.length; i += 4) await Promise.all(los.slice(i, i + 4).map(hole));
   await Filesystem.writeFile({ path: LISTE, directory: Directory.Data, encoding: Encoding.UTF8, data: JSON.stringify({ dateien: neu } satisfies Liste), recursive: true });
   for (const [n, s] of Object.entries(alt)) if (neu[n] !== s) await Filesystem.deleteFile({ path: ort(n, s), directory: Directory.Data }).catch(() => undefined);
   return true;
