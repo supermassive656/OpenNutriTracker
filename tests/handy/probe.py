@@ -17,11 +17,19 @@ def adb(*a, out=True, check=False, t=60):
 def sh(cmd, **k): return adb('shell', cmd, **k)
 def shot(name): open(f'shots/{name}.png', 'wb').write(adb('exec-out', 'screencap', '-p', out=False)); print('Bild', name, flush=True)
 
+haenger = 0
 def nodes():
+    global haenger
     for _ in range(4):
         sh('uiautomator dump /sdcard/u.xml >/dev/null 2>&1'); x = adb('exec-out', 'cat', '/sdcard/u.xml')
-        try: return [n.attrib for n in ET.fromstring(x[x.index('<?xml'):]).iter('node')]
-        except Exception: time.sleep(1)
+        try: l = [n.attrib for n in ET.fromstring(x[x.index('<?xml'):]).iter('node')]
+        except Exception: time.sleep(1); continue
+        # Der Emulator ohne Grafikkarte braucht manchmal zu lange, dann fragt Android nach. Einmal warten ist in Ordnung, dauernd nicht.
+        warte = next((n for n in l if n.get('text') in ('Wait', 'Warten')), None)
+        if not warte or not any(re.search("isn't responding|reagiert nicht", n.get('text', '')) for n in l): return l
+        haenger += 1; shot(f'haenger-{haenger}'); print('Android fragt nach, Nummer', haenger, [n.get('text') for n in l if n.get('text')][:3], flush=True)
+        if haenger > 4: raise SystemExit('Die App hängt immer wieder')
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', warte['bounds'])); sh(f'input tap {(x1 + x2) // 2} {(y1 + y2) // 2}'); time.sleep(5)
     return []
 def texts(): return [n.get('text') or n.get('content-desc') for n in nodes() if n.get('text') or n.get('content-desc')]
 def find(pat, wait=12, last=False):
@@ -53,9 +61,11 @@ def share(text): sh(f"am start -W -a android.intent.action.SEND -t text/plain -n
 today = dt.date.today()
 def setup():
     iso = lambda d, h, m=0: (dt.datetime(d.year, d.month, d.day, h, m)).isoformat() + 'Z'
+    d = lambda i: today - dt.timedelta(days=i); spaet = lambda i: (i * 37) % 150 # ausgedachte Nächte: je später ins Bett, desto kürzer, am Wochenende länger
+    schlaf = [{'bed': iso(d(i), 0, spaet(i) % 60).replace('T00', f'T{spaet(i) // 60:02d}'), 'wake': iso(d(i), 7 if d(i).weekday() < 5 else 8, (i * 13) % 40), 'min': 420 - spaet(i) + (i * 29) % 50, 'src': 'import'} for i in range(84, 0, -1)]
     w = [{'t': iso(today - dt.timedelta(days=30 - i), 6), 'kg': round(93 - i * .09 + (.4 if i % 3 else -.3), 1), 'src': 'import'} for i in range(0, 30, 2)]
     return {'profile': {'height': 180, 'birthYear': 1985, 'male': True, 'startKg': 95, 'startDay': str(today - dt.timedelta(days=40)), 'goalKg': 80},
-            'plan': {'wake': {'now': '06:00', 'goal': '06:00', 'since': str(today), 'from': '06:00'}, 'screensOff': '04:30'}, 'weights': w,
+            'plan': {'wake': {'now': '06:00', 'goal': '06:00', 'since': str(today), 'from': '06:00'}, 'screensOff': '04:30'}, 'weights': w, 'sleep': schlaf, 'steps': {str(d(i)): 7000 + (i * 911) % 4000 for i in range(84, 0, -1)},
             'fasts': [{'start': (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=9, minutes=41)).isoformat(timespec='seconds'), 'goal': 16}]}
 code = lambda o: 'panelka1:' + base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
 
@@ -83,6 +93,10 @@ def main(apk):
     else: raise SystemExit('Die App fragt nicht nach Mitteilungen')
     time.sleep(2); see('Beenden'); shot('03-heute'); alive()
     n = sh(f'dumpsys alarm | grep -c "{PKG}"').strip(); print('Geplante Erinnerungen im System (Zeilen):', n); assert int(n or 0) > 0
+    # Das Fastenbild: über den Zeiger öffnen, mit dem Finger vorausschauen, Quellen lesen
+    tap('Fastenbild öffnen'); see('Als Nächstes in'); time.sleep(2); shot('04-bild'); x, y = find('Durch die Stunden gehen'); b, h = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
+    sh(f'input swipe {int(b * .45)} {y} {int(b * .93)} {y} 1500'); see('Vorschau: Stunde 1[89]', 3); shot('05-vorschau'); time.sleep(3); see('Als Nächstes in', 4); tap('^Was wann passiert$'); see('Das Essen kommt an'); shot('06-stadien'); tap('^Schließen$'); alive()
+    tap('^Mehr$'); tap('^Muster'); see('Je später du einschläfst'); time.sleep(2); shot('07-muster'); tap('^Schließen$'); alive(); print('ok Fastenbild und Muster')
     for i, t in enumerate(['Gewicht', 'Essen', 'Schlaf', 'Mehr']): tap(f'^{t}$'); shot(f'1{i}-{t.lower()}')
     # Von Hand wiegen, dann hart beenden: Der Wert muss danach noch da sein.
     tap('^Gewicht$'); tap('^Von Hand$'); sh('input text 88'); time.sleep(.5); shot('20-hand'); tap('^Speichern$'); time.sleep(1.5); shot('21-gewogen')
@@ -144,7 +158,7 @@ def mitteilung():
     print('Mitteilung nach', i * 10, 's, geplant', f'{at:%H:%M}', 'jetzt', sh('date +%H:%M:%S').strip())
     sh('cmd statusbar expand-notifications'); time.sleep(2); shot('71-mitteilung'); print('Text:', [t for t in texts() if re.search('fasten|Mittag', t)][:4]); see('^Jetzt fasten. Fertig um 12:00$')
     tap('^Jetzt fasten'); time.sleep(3); see('Fertig (heute|morgen)', 20); shot('72-planer')
-    tap('^Fasten starten$', last=True); time.sleep(1.5); see('^Beenden$'); see('fertig .*um 12:00'); tap('^Beenden$'); tap('^16 h'); time.sleep(1); shot('73-laeuft'); sh('input keyevent KEYCODE_BACK'); time.sleep(1); alive(); print('ok Mitteilung erscheint, Antippen öffnet den Planer')
+    tap('^Fasten starten$', last=True); time.sleep(1.5); see('^Jetzt beenden$'); see('Fertig .*um 12:00'); shot('73-laeuft'); sh('input keyevent KEYCODE_BACK'); time.sleep(1); see('^Beenden$'); see('fertig .*um 12:00'); tap('^Beenden$'); tap('^16 h'); time.sleep(1); sh('input keyevent KEYCODE_BACK'); time.sleep(1); alive(); print('ok Mitteilung erscheint, Antippen öffnet den Planer')
 
 def abgleich():
     """Der ganze Weg App -> GitHub -> App, auf einem eigenen Zweig mit ausgedachten Zahlen."""
