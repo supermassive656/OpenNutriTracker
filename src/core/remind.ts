@@ -1,7 +1,7 @@
 // Welche Erinnerungen in den nächsten Tagen kommen. Reine Rechnung, damit testbar.
 import type { State } from './state';
-import { MIN, addDays, atDay, clock, dayKey, weekday } from './time';
-import { endOf, firstMeal, fits, fmtGoal, lastCall, running, when } from './fast';
+import { MIN, addDays, atDay, clock, dayKey, dayWord, fmtDur, weekday } from './time';
+import { endOf, firstMeal, fits, fmtGoal, lastCall, running } from './fast';
 
 /** `go`: was sich öffnet, wenn man die Mitteilung antippt. */
 export type Go = 'fasten' | 'essen' | 'snack' | 'abend';
@@ -10,6 +10,9 @@ export interface Reminder { id: number; at: Date; title: string; body: string; g
 const TYPES = ['wake', 'window', 'fast', 'snack', 'dinner', 'screens', 'training', 'start'] as const;
 type Type = (typeof TYPES)[number];
 
+const Tag = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+
+// Android zeigt zugeklappt rund 30 Zeichen Titel und 36 Zeichen Text. Die Uhrzeit muss da hineinpassen.
 export function remindersFor(s: State, now: Date, days = 4): Reminder[] {
   const out: Reminder[] = [], today = dayKey(now), r = s.reminders, p = s.plan;
   const id = (day: string, t: Type, i = 0) => (Math.floor(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8)) / 86_400_000) % 10_000) * 100 + TYPES.indexOf(t) * 10 + i;
@@ -28,21 +31,21 @@ export function remindersFor(s: State, now: Date, days = 4): Reminder[] {
       const sweet = p.sweetDays.includes(weekday(day));
       add(day, 'snack', atDay(day, p.snack), 'Snack', sweet ? 'Süß-Tag: Eine kleine Packung ist drin.' : 'Skyr oder Jerky.', 'snack');
     }
-    if (eat && !ate(before(atDay(day, p.dinner), 75))) add(day, 'dinner', before(atDay(day, p.dinner), 15), 'Abendessen', `Küche zu um ${p.eatTo}.${r.start ? ` Fastest du ab dann, bist du ${when(endOf(atDay(day, p.eatTo), p.fastGoal), atDay(day, p.eatTo))} fertig.` : ''}`, 'abend');
+    if (eat && !ate(before(atDay(day, p.dinner), 75))) add(day, 'dinner', before(atDay(day, p.dinner), 15), 'Abendessen', r.start ? `Küche zu um ${p.eatTo}, ${fmtDur(p.fastGoal * 60)} bis ${clock(endOf(atDay(day, p.eatTo), p.fastGoal))}.` : `Küche zu um ${p.eatTo}.`, 'abend');
     if (eat) {
       // Einmal am Abend, wenn noch nichts läuft: Das ist der Moment, ab dem es genau bis zum ersten Essen reicht.
       const at = lastCall(p, day), end = endOf(at, p.fastGoal);
-      if (!full || full < at) add(day, 'start', at, `Jetzt fasten, ${when(end, at)} fertig`, `${fits(p, at, p.fastGoal)} Antippen zum Starten.`, 'fasten');
+      if (!full || full < at) add(day, 'start', at, `Jetzt fasten? Fertig um ${clock(end)}`, `${Tag(dayWord(end, at))}: ${fits(p, at, p.fastGoal)}`, 'fasten');
     }
     if (s.modules.training) s.exercises.forEach((e, k) => {
       const done = s.training.some((x) => x.id === e.id && dayKey(x.t) === day);
       if (e.days.includes(weekday(day)) && !done) add(day, 'training', atDay(day, e.at), e.name, `${e.min} Minuten.`, undefined, k % 10);
     });
-    if (s.modules.schlaf && !m.off) add(day, 'screens', before(atDay(day, p.screensOff), 15), 'Noch 15 Minuten', `Um ${p.screensOff} ist der Bildschirm aus. Wecker auf ${p.wake.now}.`);
+    if (s.modules.schlaf && !m.off) add(day, 'screens', before(atDay(day, p.screensOff), 15), 'Noch 15 Minuten', `Bildschirm aus um ${p.screensOff}, Wecker ${p.wake.now}.`);
   }
   if (f && full) {
     const early = full < atDay(dayKey(full), p.eatFrom);
-    add(dayKey(full), 'fast', full, `${fmtGoal(f.goal)} sind voll`, `Gefastet seit ${clock(f.start)}.${early ? ` ${firstMeal(p.eatFrom)} ist ab ${p.eatFrom}.` : ''}`, 'fasten');
+    add(dayKey(full), 'fast', full, `${fmtGoal(f.goal)} sind voll`, early ? `${firstMeal(p.eatFrom)} ist ab ${p.eatFrom}.` : `Gefastet seit ${clock(f.start)}.`, 'fasten');
   }
   return out.sort((a, b) => a.at.getTime() - b.at.getTime());
 }

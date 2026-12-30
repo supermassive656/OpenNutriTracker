@@ -142,7 +142,7 @@ def mitteilung():
         time.sleep(10)
     else: print(sh(f'dumpsys alarm | grep -A3 "{PKG}"')[:3000]); raise SystemExit('Die Mitteilung kam nicht')
     print('Mitteilung nach', i * 10, 's, geplant', f'{at:%H:%M}', 'jetzt', sh('date +%H:%M:%S').strip())
-    sh('cmd statusbar expand-notifications'); time.sleep(2); shot('71-mitteilung'); print('Text:', [t for t in texts() if re.search('fasten|Mittag', t)][:4]); see('^Jetzt fasten, (heute|morgen) um 12:00 fertig$')
+    sh('cmd statusbar expand-notifications'); time.sleep(2); shot('71-mitteilung'); print('Text:', [t for t in texts() if re.search('fasten|Mittag', t)][:4]); see('^Jetzt fasten. Fertig um 12:00$')
     tap('^Jetzt fasten'); time.sleep(3); see('Fertig (heute|morgen)', 20); shot('72-planer')
     tap('^Fasten starten$', last=True); time.sleep(1.5); see('^Beenden$'); see('fertig .*um 12:00'); tap('^Beenden$'); tap('^16 h'); time.sleep(1); shot('73-laeuft'); sh('input keyevent KEYCODE_BACK'); time.sleep(1); alive(); print('ok Mitteilung erscheint, Antippen öffnet den Planer')
 

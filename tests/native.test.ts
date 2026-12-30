@@ -17,7 +17,7 @@ describe('Erinnerungen', () => {
   it('kommen in der richtigen Reihenfolge und nie in der Vergangenheit', () => {
     const now = D('2026-12-30T11:00:00'), r = remindersFor(base(), now, 2);
     expect(r.every((x) => x.at > now)).toBe(true);
-    expect(r.slice(0, 4).map((x) => x.title)).toEqual(['Snack', 'Abendessen', 'Jetzt fasten, morgen um 12:00 fertig', 'Noch 15 Minuten']);
+    expect(r.slice(0, 4).map((x) => x.title)).toEqual(['Snack', 'Abendessen', 'Jetzt fasten? Fertig um 12:00', 'Noch 15 Minuten']);
     expect(new Set(r.map((x) => x.id)).size).toBe(r.length);
   });
   it('legt "Bildschirm aus" um 00:15 auf die Nacht nach dem Tag', () => {
@@ -31,16 +31,20 @@ describe('Erinnerungen', () => {
   it('sagt abends einmal, wann du fertig wärst, wenn du jetzt anfängst', () => {
     const s = base(), of = (x: typeof s, now: string) => remindersFor(x, D(now), 2).filter((r) => r.go === 'fasten' && r.title.startsWith('Jetzt'));
     expect(of(s, '2026-12-30T12:00:00')).toEqual([
-      expect.objectContaining({ at: D('2026-12-30T20:00:00'), title: 'Jetzt fasten, morgen um 12:00 fertig', body: 'Genau zum Mittagessen. Antippen zum Starten.' }),
+      expect.objectContaining({ at: D('2026-12-30T20:00:00'), title: 'Jetzt fasten? Fertig um 12:00', body: 'Morgen: Genau zum Mittagessen.' }),
       expect.objectContaining({ at: D('2026-12-31T20:00:00') })]);
     s.fasts = [{ start: D('2026-12-30T18:35:00').toISOString(), goal: 16 }];           // läuft schon: heute nichts mehr, morgen wieder
     expect(of(s, '2026-12-30T18:36:00').map((r) => r.at)).toEqual([D('2026-12-31T20:00:00')]);
     expect(of(s, '2026-12-31T11:00:00').map((r) => r.at)).toEqual([D('2026-12-31T20:00:00'), D('2027-01-01T20:00:00')]);
     s.fasts = []; s.reminders.start = false; expect(of(s, '2026-12-30T12:00:00')).toEqual([]);
   });
+  it('passt zugeklappt auf den Sperrbildschirm', () => {
+    const s = base(); s.modules.training = true; s.fasts = [{ start: D('2026-12-29T18:30:00').toISOString(), goal: 16 }];
+    for (const r of remindersFor({ ...s, reminders: { ...s.reminders, window: true, training: true } }, D('2026-12-30T05:30:00'), 3)) { expect(r.title.length, r.title).toBeLessThanOrEqual(30); expect(r.body.length, r.body).toBeLessThanOrEqual(38); }
+  });
   it('nennt schon beim Abendessen die Endzeit', () => {
     const s = base(), eve = () => remindersFor(s, D('2026-12-30T12:00:00'), 1).find((r) => r.title === 'Abendessen')!;
-    expect(eve()).toMatchObject({ go: 'abend', body: 'Küche zu um 18:30. Fastest du ab dann, bist du morgen um 10:30 fertig.' });
+    expect(eve()).toMatchObject({ go: 'abend', body: 'Küche zu um 18:30, 16 h bis 10:30.' });
     s.reminders.start = false; expect(eve().body).toBe('Küche zu um 18:30.');
   });
   it('schaltet die neue Erinnerung auch bei einem alten Stand ein', () => {
