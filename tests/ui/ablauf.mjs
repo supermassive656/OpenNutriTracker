@@ -56,5 +56,18 @@ await page.keyboard.press('Escape'); assert.equal(await page.locator('[role=dial
 // Kleine und breite Bildschirme, große Schrift
 for (const [w, h] of [[360, 640], [430, 932], [820, 1180]]) { await page.setViewportSize({ width: w, height: h }); for (const t of ['Heute', 'Gewicht', 'Essen', 'Schlaf', 'Mehr']) { await page.getByRole('navigation').getByRole('button', { name: t }).click(); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${t} läuft bei ${w} über`); } }
 ok('Nichts läuft seitlich über, von 360 bis 820 Pixel');
+
+// Randloses Bild wie auf neuen Handys: oben 44 Pixel Statusleiste, unten 24 Pixel Gestenleiste
+await page.setViewportSize({ width: 412, height: 892 }); await (await ctx.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 44, topMax: 44, bottom: 24, bottomMax: 24 } });
+for (const t of ['Heute', 'Gewicht', 'Essen', 'Schlaf', 'Mehr']) {
+  await page.getByRole('navigation').getByRole('button', { name: t }).click(); await page.waitForTimeout(80);
+  const r = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((f) => setTimeout(f, ms)), first = Math.min(...[...document.querySelectorAll('main h1, main .uhr, main .kopf button')].map((x) => x.getBoundingClientRect().top)), nav = [...document.querySelectorAll('nav button')].map((x) => x.getBoundingClientRect().bottom), off = getComputedStyle(document.querySelector('.leiste')).opacity;
+    scrollTo(0, 200); await wait(260); const l = document.querySelector('.leiste'), on = scrollY > 6 ? getComputedStyle(l).opacity : '1', h = l.offsetHeight; scrollTo(0, 0); await wait(60);
+    return { first, nav: Math.max(...nav), off, on, h };
+  });
+  assert.ok(r.first >= 44, `${t}: beginnt bei ${r.first} unter der Statusleiste`); assert.ok(r.nav <= 892 - 24, `${t}: Leiste unten bis ${r.nav}`); assert.deepEqual([r.off, r.on, r.h], ['0', '1', 44], t);
+}
+ok('Randlos: nichts unter Statusleiste und Gestenleiste, beim Scrollen liegt eine Fläche dahinter');
 assert.deepEqual(errors, []); ok('Keine Fehler in der Konsole');
 await browser.close(); await server.close(); process.exit(0);

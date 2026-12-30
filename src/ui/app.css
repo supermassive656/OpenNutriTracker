@@ -83,6 +83,7 @@ b { font-weight: 620; }
 .schalter[aria-checked='true'] { background: var(--licht); box-shadow: none; } .schalter[aria-checked='true'] i { transform: translateX(22px); background: var(--auf-licht); }
 
 /* --- Navigation --- */
+.leiste { position: fixed; z-index: 4; top: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; height: var(--oben); background: var(--grund); opacity: 0; transition: opacity .15s; pointer-events: none; } .leiste.an { opacity: 1; }
 .nav { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 480px; display: flex; background: var(--platte); border-top: 3px solid var(--fuge); padding: 0 6px var(--unten); }
 .nav button { flex: 1; height: calc(var(--nav) - 3px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12.5px; font-weight: 540; color: var(--tinte2); position: relative; }
 .nav button span { width: 46px; height: 29px; display: grid; place-items: center; border-radius: 5px; }
