@@ -40,6 +40,16 @@ export default [
   { name: 'blatt-ueber', at: day, go: seq(tab('Mehr'), tap(/^Über die App/)) },
   { name: 'woche-heute', at: '2027-01-03T20:10:00+01:00', patch: (s) => { s.modules.training = false; s.focus = { text: 'Jeden Tag vor 12 einmal raus', since: '2026-12-27' }; } },
   { name: 'woche-blatt', at: '2027-01-03T20:10:00+01:00', patch: (s) => { s.modules.training = false; }, go: async (p) => { await p.locator('.jetzt').getByRole('button', { name: 'Ansehen' }).click(); } },
+  { name: 'blatt-suche', at: day, demo: { kcal: true, fasting: false }, go: async (p) => {
+    const hit = (code, product_name, brands, kcal, prot) => ({ code, product_name, brands: [brands], nutriments: { 'energy-kcal_100g': kcal, proteins_100g: prot } });
+    await p.route('**/search.openfoodfacts.org/**', (r) => r.fulfill({ json: { hits: [hit('1', 'Skyr Natur', 'Beispielmarke', 63, 11), hit('2', 'Skyr Vanille', 'Beispielmarke', 78, 9.6), hit('3', 'Skyr Heidelbeere mit einem ziemlich langen Namen', 'Zweite Marke', 84, 9)] }, headers: { 'access-control-allow-origin': '*' } }));
+    await seq(tab('Essen'), tap('Eintragen', 'Etwas anderes', 'Produkt suchen'))(p); await p.getByRole('searchbox').fill('Skyr'); await p.keyboard.press('Enter'); await p.getByText('Skyr Natur').waitFor(); } },
+  { name: 'blatt-menge', at: day, demo: { kcal: true, fasting: false }, go: async (p) => {
+    await p.route('**/search.openfoodfacts.org/**', (r) => r.fulfill({ json: { hits: [{ code: '1', product_name: 'Skyr Natur', brands: ['Beispielmarke'], nutriments: { 'energy-kcal_100g': 63, proteins_100g: 11 } }] }, headers: { 'access-control-allow-origin': '*' } }));
+    await seq(tab('Essen'), tap('Eintragen', 'Etwas anderes', 'Produkt suchen'))(p); await p.getByRole('searchbox').fill('Skyr'); await p.keyboard.press('Enter'); await p.getByText('Skyr Natur').click(); } },
+  { name: 'blatt-aendern', at: day, demo: { kcal: true, fasting: false }, go: seq(tab('Essen'), tap(/^Teller warm/)) },
+  { name: 'blatt-fasten-alt', at: eve, go: seq(tab('Essen'), async (p) => { const b = await p.locator('svg[aria-label^="Gefastete"]').boundingBox(); await p.mouse.click(b.x + b.width * 0.6, b.y + b.height * 0.5); }, tap('Ändern')) },
+  { name: 'post', at: day, demo: { fasting: false }, go: async (p) => { await p.evaluate(() => {}); } },
   { name: 'start', at: day, empty: true },
   { name: 'start-fragen', at: eve, empty: true, go: tap('Ohne Datei'), full: true },
 ];

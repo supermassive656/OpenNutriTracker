@@ -30,8 +30,8 @@ if (native) {
   void App.addListener('appUrlOpen', (e) => void take(e.url));
   void App.getLaunchUrl().then((r) => { if (r?.url) void take(r.url); });
   // "Teilen": Antworten von Claude werden übernommen, alles andere wird ein Notizentwurf.
-  void Geraet.addListener('geteilt', ({ text }) => {
-    if (/panelka1:|```json|^\s*\{[\s\S]*\}\s*$/.test(text)) { try { say(importAny(text)); } catch (e) { say(msg(e)); } }
+  void Geraet.addListener('geteilt', ({ text, datei }) => {
+    if (datei || /panelka1:|```json|^\s*\{[\s\S]*\}\s*$/.test(text)) { try { say(importAny(text)); } catch (e) { say(msg(e)); } }
     else if (state.value.ready) open('notiz', { text });
   });
 } else document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); else resume(); });

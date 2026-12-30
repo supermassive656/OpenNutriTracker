@@ -9,7 +9,7 @@ interface GeraetPlugin {
   widget(o: WidgetData): Promise<void>;
   wach(o: { an: boolean }): Promise<void>;
   anheften(): Promise<void>;
-  addListener(e: 'geteilt', f: (d: { text: string }) => void): Promise<PluginListenerHandle>;
+  addListener(e: 'geteilt', f: (d: { text: string; datei: boolean }) => void): Promise<PluginListenerHandle>;
 }
 /** Eigenes kleines Android-Plugin, siehe GeraetPlugin.java */
 export const Geraet = registerPlugin<GeraetPlugin>('Geraet');

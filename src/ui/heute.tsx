@@ -8,7 +8,7 @@ import { nights } from '../core/sleep';
 import { trendAt } from '../core/trend';
 import { estimateBurn, intakeByDay, targetFor } from '../core/burn';
 import { setAlarm, msg } from '../native/env';
-import { closeDay, doUpdate, fastEnd, fastStart, flash, haus, letterDone, letters, markOff, markOut, markUp, now, open, points, sec, skip, say, state, tab, today, toggleFocus, trend, updateInfo } from '../app/store';
+import { closeDay, doUpdate, fastEnd, fastStart, flash, haus, letterDone, letters, markOff, markOut, markUp, now, open, points, sec, sheet, skip, say, state, tab, today, toggleFocus, trend, updateInfo } from '../app/store';
 import { Btn, Icon, Platte } from './kit';
 import { Szene } from './scene';
 
@@ -109,10 +109,11 @@ const Post = () => <>{letters.value.map((l) => <section class="platte" key={l.id
 </section>)}</>;
 
 export function Heute() {
-  const s = state.value, t = now.value, f = fastState(s, t), h = haus.value, himmel = sky(t), tr = trend.value;
+  const s = state.value, t = now.value, f = fastState(s, t), neu = flash.value, offen = !!sheet.value, h = neu && offen ? { ...haus.value, lit: neu.from } : haus.value, himmel = sky(t), tr = trend.value;
   const body = f.on ? { kind: 'mond' as const, part: f.part } : t >= f.from && !f.late ? { kind: 'sonne' as const, part: f.part } : null;
-  const fresh = flash.value ? flash.value.from : -1;
-  useEffect(() => { if (!flash.value) return; const x = setTimeout(() => { flash.value = null; }, 2600); return () => clearTimeout(x); }, [flash.value]);
+  // Neue Fenster gehen erst an, wenn das Wiege-Blatt zu ist und man hinsieht.
+  const fresh = neu && !offen ? neu.from : -1;
+  useEffect(() => { if (!neu || offen) return; const x = setTimeout(() => { flash.value = null; }, 2600); return () => clearTimeout(x); }, [neu, offen]);
   const u = updateInfo.value, step = nextStep(s, t), nacht = step.id === 'nacht';
   return <>
     <div class="buehne" style={{ '--himmel': himmel.elev > 1.5 ? '#12242f' : '#f1f5f6' }}>
