@@ -38,8 +38,8 @@ describe('Erinnerungen', () => {
 
 describe('Himmel', () => {
   it('kennt Tag und Nacht', () => {
-    expect(sunElevation(D('2026-12-21T11:25:00Z'))).toBeCloseTo(16.6, 0);
-    expect(sunElevation(D('2026-06-21T11:25:00Z'))).toBeCloseTo(63.4, 0);
+    expect(sunElevation(D('2026-12-21T11:25:00Z'), 50, 10)).toBeCloseTo(16.6, 0);
+    expect(sunElevation(D('2026-06-21T11:25:00Z'), 50, 10)).toBeCloseTo(63.4, 0);
     expect(sunElevation(D('2026-12-30T02:00:00Z'))).toBeLessThan(-40);
     expect(sky(D('2026-12-30T02:00:00Z')).dark).toBe(1);
     expect(sky(D('2026-06-21T11:25:00Z')).dark).toBe(0);
