@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { WINDOWS, outlook } from '../core/trend';
 import { estimateBurn, targetFor } from '../core/burn';
 import { clock, dayKey, fmtDay, fmtMonth, int, kg } from '../core/time';
-import { haus, line, open, points, removeWeight, state, today, trend } from '../app/store';
+import { album, haus, licht, line, open, points, removeWeight, state, today, trend } from '../app/store';
 import { Btn, Chips, Icon, Platte } from './kit';
 import { WeightChart } from './charts';
 
@@ -12,7 +12,7 @@ export function Gewicht() {
   const s = state.value, pts = points.value, tr = trend.value, h = haus.value, day = today.value, p = s.profile;
   const [days, setDays] = useState(30), [all, setAll] = useState(false);
   const last = pts[pts.length - 1], o = outlook(pts, day, p.goalKg), b = estimateBurn(s, day), ziel = targetFor(b.kcal, s.plan.pace, p.male);
-  const next = p.startKg - (h.lit + 1) * h.perWindow, done = Math.floor(h.lit / WINDOWS);
+  const L = licht.value, foto = !!album.value, next = p.startKg - (L.an + 1) * L.per, done = Math.floor(h.lit / WINDOWS);
   const steps = [{ kg: p.startKg * 0.95, t: '5 Prozent weniger' }, { kg: p.startKg * 0.9, t: '10 Prozent weniger' }, { kg: p.goalKg, t: 'Ziel' }].filter((e, i, a) => i === a.length - 1 || e.kg > p.goalKg + 0.5);
   const list = [...s.weights].reverse();
   const knobs = <div class="reihe"><Btn art="licht" icon="waage" onClick={() => open('wiegen')}>Wiegen</Btn><Btn onClick={() => open('hand')}>Von Hand</Btn></div>;
@@ -28,8 +28,8 @@ export function Gewicht() {
       <div style="margin:18px 0 8px"><Chips label="Zeitraum" list={[[30, '30 Tage'], [90, '90 Tage'], [0, 'Alles']]} value={days} set={setDays} /></div>
       <WeightChart pts={pts} line={line.value} today={day} days={days} goal={p.goalKg} />
     </Platte>
-    <Platte title="Das Haus" side={`${done} von ${h.floors} Etagen`}>
-      <p>{p.restart ? 'Die nächste Messung wird der Start: unterste Etage, alles dunkel. Von dort geht jedes Achtelkilo ein Fenster an.' : h.lit >= h.floors * WINDOWS ? 'Alle Fenster sind an.' : <>Noch <b>{int(Math.max(10, Math.ceil((tr.kg - next) * 100) * 10))} Gramm</b> im Trend bis zum nächsten Fenster.</>}</p>
+    <Platte title="Das Haus" side={foto ? `${int(L.an)} von ${int(L.n)} Fenstern` : `${done} von ${h.floors} Etagen`}>
+      <p>{p.restart ? `Die nächste Messung wird der Start: alles dunkel. Von dort geht ${foto ? `alle ${int(L.per * 1000)} Gramm` : 'jedes Achtelkilo'} ein Fenster an.` : L.an >= L.n ? 'Alle Fenster sind an.' : <>Noch <b>{int(Math.max(10, Math.ceil((tr.kg - next) * 100) * 10))} Gramm</b> im Trend bis zum nächsten Fenster.</>}</p>
       {steps.map((e) => <div class="zeile" key={e.t}><span class="zt"><b>{kg(e.kg)} kg</b><small>{e.t}</small></span><span class="zw">{tr.kg <= e.kg ? 'geschafft' : `noch ${kg(tr.kg - e.kg)}`}</span>{tr.kg <= e.kg && <Icon n="haken" s={20} />}</div>)}
       {o?.when && <p class="leer" style="margin-top:8px">Bleibt das Tempo so, ist das Ziel etwa im {fmtMonth(o.when)} erreicht.</p>}
     </Platte>

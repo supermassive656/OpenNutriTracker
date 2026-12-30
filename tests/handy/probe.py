@@ -169,7 +169,10 @@ def abgleich():
     share(code({'sync': {'repo': repo, 'token': token}})); go(); see('Das Repo ist öffentlich'); shot('40-oeffentlich'); sh('input keyevent KEYCODE_BACK')
     share(code({'sync': {'repo': repo, 'token': token, 'branch': 'proben-abgleich'}})); go(); see('Zuletzt abgeglichen', 30); time.sleep(3); shot('41-abgeglichen'); sh('input keyevent KEYCODE_BACK'); time.sleep(1)
     tap('^Heute$'); see('Von Claude'); shot('42-nachricht'); sh('input swipe 500 1700 500 1000 200'); time.sleep(1); tap('^Übernehmen$'); time.sleep(1); assert not find('Von Claude', 1), 'Nachricht bleibt liegen'
-    go(); time.sleep(8); sh('input keyevent KEYCODE_BACK'); alive(); print('ok Abgleich in beide Richtungen')
+    go(); time.sleep(8); sh('input keyevent KEYCODE_BACK'); time.sleep(1)
+    # Beim Abgleich kamen auch die Bilder mit: Jetzt steht auf "Heute" das Foto statt des gezeichneten Hauses
+    tap('^Heute$'); see('Fenstern sind an', 60); time.sleep(6); shot('43-foto'); tap('^Das Bild erklären$'); see('Warum es heute so aussieht', 40); time.sleep(6); shot('44-bild'); sh('input keyevent KEYCODE_BACK'); time.sleep(1)
+    quit_(); launch(); see('Fenstern sind an', 60); time.sleep(5); shot('45-foto-neustart'); alive(); print('ok Abgleich in beide Richtungen, Foto geladen')
 
 def update(old):
     """Die alte App muss sich ohne Zutun auf den neuesten Stand bringen."""

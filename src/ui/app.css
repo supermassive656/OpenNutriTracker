@@ -187,6 +187,14 @@ ul.liste { list-style: none; padding: 0; } label.btn { cursor: pointer; }
 .schritt { display: flex; align-items: center; gap: 14px; padding: 13px 20px; } .schritt .zt { flex: 1; text-align: left; display: flex; flex-direction: column; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
 .wochenwert { font-size: 21px; font-weight: 650; color: var(--tinte); }
 
+/* --- Das Haus als Foto --- */
+.foto { display: block; width: 100%; opacity: 0; transition: opacity .5s; background: #0b1722; } .foto.da { opacity: 1; }
+.mit-foto { background: #0b1722; } .mit-foto .haus-knopf { width: auto; left: 0; top: 52%; bottom: 0; border-radius: 0; }
+.mit-foto .uhr { text-shadow: 0 0 14px color-mix(in srgb, var(--himmel) 12%, transparent); }
+.bildprobe { position: relative; margin: 0 -20px; } .bildprobe .zahl { position: absolute; left: 20px; top: 16px; font-size: 44px; font-weight: 640; line-height: 1; color: #f1f5f6; text-shadow: 0 1px 10px rgb(0 0 0 / .45); }
+.regler { width: 100%; height: 40px; margin: -4px 0; accent-color: var(--licht-tief); }
+.grund b { display: block; font-size: 18px; } .grund { color: var(--tinte2); } .grund b { color: var(--tinte); }
+
 /* --- Das Fastenbild --- */
 .acht { display: block; position: relative; background: #15133d; overflow: hidden; } .acht canvas { display: block; width: 100%; }
 .acht::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgb(0 0 0 / .16) 0 1px, transparent 1px 3px); }

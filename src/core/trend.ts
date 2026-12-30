@@ -111,3 +111,11 @@ export function house(startKg: number, goalKg: number, trend: number | null, low
     left: Math.max(0, (trend ?? startKg) - goalKg),
   };
 }
+
+export interface Fenster { n: number; per: number; an: number; beste: number }
+/** Fürs Foto: So viele Fenster, dass jedes 100 Gramm ist, solange das Bild genug davon hat. */
+export function fenster(startKg: number, goalKg: number, trend: number | null, low: number | null, da: number): Fenster {
+  const total = Math.max(0.5, startKg - goalKg), n = Math.max(1, Math.min(da, Math.round(total * 10))), per = total / n;
+  const f = (kg: number | null) => (kg == null ? 0 : Math.max(0, Math.min(n, Math.floor((startKg - kg) / per + 1e-6))));
+  return { n, per, an: f(trend), beste: Math.max(f(trend), f(low)) };
+}

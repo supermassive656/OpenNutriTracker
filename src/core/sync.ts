@@ -51,6 +51,20 @@ async function read(cfg: SyncCfg, path: string, f: typeof fetch): Promise<{ text
   return { text: dec((await b.json() as { content: string }).content), sha: j.sha };
 }
 
+/** Dateien eines Ordners mit ihrer Prüfsumme. Leer, wenn es ihn nicht gibt. */
+export async function ordner(cfg: SyncCfg, dir: string, f: typeof fetch = fetch): Promise<{ name: string; sha: string }[]> {
+  const r = await call(cfg, `/contents/${dir}${ref(cfg)}`, {}, f);
+  if (r.status === 404) return [];
+  const j = await r.json() as { name: string; sha: string; type: string }[];
+  return Array.isArray(j) ? j.filter((x) => x.type === 'file').map(({ name, sha: s }) => ({ name, sha: s })) : [];
+}
+/** Inhalt als Base64, auch über 1 MB. */
+export async function blob(cfg: SyncCfg, s: string, f: typeof fetch = fetch): Promise<string> {
+  const r = await call(cfg, `/git/blobs/${s}`, {}, f);
+  if (r.status === 404) throw new SyncError('Diese Datei gibt es nicht mehr.', 404);
+  return (await r.json() as { content: string }).content.replace(/\s/g, '');
+}
+
 let sha: string | null = null;
 
 /** `app` und `post` sagen Claude, welche Version läuft und welche Nachrichten gelesen oder übernommen sind. */

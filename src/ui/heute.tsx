@@ -8,9 +8,11 @@ import { nights } from '../core/sleep';
 import { trendAt } from '../core/trend';
 import { estimateBurn, intakeByDay, targetFor } from '../core/burn';
 import { setAlarm, msg } from '../native/env';
-import { closeDay, doUpdate, fastEnd, fastStart, flash, haus, letterDone, letters, markOff, markOut, markUp, now, open, points, sec, sheet, skip, say, state, tab, today, toggleFocus, trend, updateInfo } from '../app/store';
+import { bildlicht, closeDay, licht, doUpdate, fastEnd, fastStart, flash, haus, letterDone, letters, markOff, markOut, markUp, now, open, points, sec, sheet, skip, say, state, tab, today, toggleFocus, trend, updateInfo } from '../app/store';
 import { Btn, Icon, Platte } from './kit';
 import { Szene } from './scene';
+import { Foto } from './foto';
+import { wach } from '../core/wetter';
 import { Zeiger } from './koerper';
 import { MusterKarte } from './muster';
 
@@ -123,11 +125,13 @@ export function Heute() {
   const fresh = neu && !offen ? neu.from : -1;
   useEffect(() => { if (!neu || offen) return; const x = setTimeout(() => { flash.value = null; }, 2600); return () => clearTimeout(x); }, [neu, offen]);
   const u = updateInfo.value, step = nextStep(s, t), nacht = step.id === 'nacht';
+  const L = licht.value, bl = bildlicht.value, st = bl?.st, hell = bl ? bl.hell : himmel.elev > 1.5;
   return <>
-    <div class="buehne" style={{ '--himmel': himmel.elev > 1.5 ? '#12242f' : '#f1f5f6' }}>
-      <Szene h={h} sky={himmel} hour={t.getHours()} body={body} fresh={fresh} label={tr ? { now: kg(tr.kg), goal: kg(s.profile.goalKg, s.profile.goalKg % 1 ? 1 : 0) } : { now: '', goal: kg(s.profile.goalKg, 0) }} />
+    <div class={`buehne${st ? ' mit-foto' : ''}`} style={{ '--himmel': hell ? '#12242f' : '#f1f5f6' }}>
+      {st ? <Foto an={neu && offen ? neu.from : L.an} ab={neu ? neu.from : undefined} st={st} mond={f.on ? { t: f.part, hell: 0.4 + 0.6 * st.dunkel } : null} wach={wach(t.getHours() + t.getMinutes() / 60, st.dunkel)} tag={t} pause={offen} label={`${L.an} von ${L.n} Fenstern sind an, jedes ist ${Math.round(L.per * 1000)} Gramm.`} />
+        : <Szene h={h} sky={himmel} hour={t.getHours()} body={body} fresh={fresh} label={tr ? { now: kg(tr.kg), goal: kg(s.profile.goalKg, s.profile.goalKg % 1 ? 1 : 0) } : { now: '', goal: kg(s.profile.goalKg, 0) }} />}
       <div class="uhr"><div class="datum">{WD_LONG[weekday(dayKey(t, 0))]}, {fmtDate(dayKey(t, 0))}</div><Uhr /></div>
-      {s.modules.waage && <button type="button" class="haus-knopf" aria-label="Gewicht ansehen" onClick={() => { tab.value = 'gewicht'; }} />}
+      {s.modules.waage && <button type="button" class="haus-knopf" aria-label={st ? 'Das Bild erklären' : 'Gewicht ansehen'} onClick={() => { if (st) open('bild'); else tab.value = 'gewicht'; }} />}
     </div>
     <Jetzt step={step} />
     {f.on && !nacht && <Zeiger h={f.min / 60} goal={f.goalMin / 60} go={() => open('fasten')} />}

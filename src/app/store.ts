@@ -3,7 +3,7 @@ import { batch, computed, signal } from '@preact/signals';
 import type { Fast, Meal, NoteKind, Plan, Sleep, State, Training, Weight } from '../core/state';
 import { defaults, hydrate, uid } from '../core/state';
 import { MIN, addDays, clock, dateKey, dayKey, fmtDur, kg } from '../core/time';
-import { daily, house, trendAt, trendLine } from '../core/trend';
+import { WINDOWS, daily, fenster, house, trendAt, trendLine } from '../core/trend';
 import { endFast, endOf, guessStart, running, startFast, when } from '../core/fast';
 import { advanceWake } from '../core/plan';
 import { fillUps, nights, sleepFromMarks } from '../core/sleep';
@@ -21,6 +21,10 @@ import NEU from '../../NEU.md?raw';
 import { Geraet, msg, native } from '../native/env';
 import { fastState } from '../core/fast';
 import { findAll } from '../core/muster';
+import { stimmung } from '../core/stimmung';
+import { wetter } from '../core/wetter';
+import type { Album } from '../native/bilder';
+import { holeAlbum, ladeAlbum } from '../native/bilder';
 
 // --- Zeit --------------------------------------------------------------
 let shift = 0; // nur für die Vorschau: eine andere Uhrzeit vortäuschen
@@ -36,7 +40,7 @@ export function tick() {
 
 // --- Oberfläche --------------------------------------------------------
 export type Tab = 'heute' | 'gewicht' | 'essen' | 'schlaf' | 'mehr';
-export type SheetName = 'wiegen' | 'hand' | 'essen' | 'fasten' | 'notiz' | 'training' | 'schlaf' | 'plan' | 'erinnern' | 'claude' | 'waage' | 'laden' | 'module' | 'wer' | 'ueber' | 'fddb' | 'health' | 'uebungen' | 'woche' | 'muster';
+export type SheetName = 'wiegen' | 'hand' | 'essen' | 'fasten' | 'notiz' | 'training' | 'schlaf' | 'plan' | 'erinnern' | 'claude' | 'waage' | 'laden' | 'module' | 'wer' | 'ueber' | 'fddb' | 'health' | 'uebungen' | 'woche' | 'muster' | 'bild';
 export interface SheetOpen { name: SheetName; arg?: unknown }
 export const tab = signal<Tab>('heute');
 export interface Toast { text: string; undo?: () => void; id: number }
@@ -98,6 +102,20 @@ export const line = computed(() => trendLine(points.value, today.value));
 /** Bester Stand seit Beginn, für das Nachglühen der Fenster. */
 const low = computed(() => { const from = state.value.profile.startDay; return line.value.filter((p) => p.day >= from).reduce<number | null>((a, p) => (a == null || p.kg < a ? p.kg : a), null); });
 export const haus = computed(() => { const p = state.value.profile; return house(p.startKg, p.goalKg, trend.value?.kg ?? null, low.value); });
+/** Das Foto fürs Haus, falls Bilder da sind. Ohne Bilder oder ohne WebGL bleibt das gezeichnete Haus. */
+export const album = signal<Album | null>(null);
+export const albumFehler = (e: unknown) => { console.warn('Foto:', msg(e)); album.value = null; };
+/** Fenster und Gramm je Fenster, im Foto wie im gezeichneten Haus. */
+export const licht = computed(() => {
+  const p = state.value.profile, h = haus.value, a = album.value;
+  return a ? fenster(p.startKg, p.goalKg, trend.value?.kg ?? null, low.value, a.paket.fenster.length) : { n: h.floors * WINDOWS, per: h.perWindow, an: h.lit, beste: h.best };
+});
+/** Licht und Wetter im Foto für diese Minute. `hell`: Darauf ist dunkle Schrift besser lesbar. */
+export const bildlicht = computed(() => {
+  if (!album.value) return null;
+  const st = stimmung(now.value, wetter(state.value, now.value));
+  return { st, hell: 0.2126 * st.oben[0] + 0.7152 * st.oben[1] + 0.0722 * st.oben[2] > 0.17 };
+});
 export const marks = computed(() => state.value.marks[today.value] ?? {});
 /** Die Muster-Suche. Rechnet nur neu, wenn sich die Daten geändert haben, nicht bei jedem Tipp. */
 let mKey: unknown[] = [], mVal: ReturnType<typeof findAll> | null = null;
@@ -111,7 +129,7 @@ export const setCharts = (charts: State['muster']['charts']) => set((s) => ({ ..
 
 // --- Gewicht -----------------------------------------------------------
 export function addWeight(w: Omit<Weight, 't'> & { t?: string }, quiet = false) {
-  const t = w.t ?? nowDate().toISOString(), before = state.value, lit = haus.value.lit;
+  const t = w.t ?? nowDate().toISOString(), before = state.value, lit = licht.value.an;
   const x: Weight = { ...w, t };
   set((s) => {
     const n = { ...s, weights: [...s.weights, x].sort((a, b) => Date.parse(a.t) - Date.parse(b.t)) };
@@ -119,7 +137,7 @@ export function addWeight(w: Omit<Weight, 't'> & { t?: string }, quiet = false) 
     if (s.profile.restart) n.profile = { ...s.profile, restart: false, startKg: x.kg, startDay: dayKey(t) };
     return n;
   });
-  if (haus.value.lit > lit) flash.value = { from: lit, to: haus.value.lit };
+  if (licht.value.an > lit) flash.value = { from: lit, to: licht.value.an };
   if (state.value.health.on) void writeWeight(x);
   if (!quiet) say(`${kg(x.kg)} kg eingetragen.`, () => { set(() => before); toast.value = null; });
 }
@@ -258,6 +276,7 @@ export async function doSync(o: { loud?: boolean } = {}): Promise<boolean> {
       sortBox(box);
       set((s) => ({ ...s, sync: { ...s.sync, last: nowDate().toISOString(), error: undefined } }), { quiet: true });
     });
+    void doBilder(cfg);
     if (o.loud) say('Abgeglichen.');
     return true;
   } catch (e) {
@@ -266,6 +285,13 @@ export async function doSync(o: { loud?: boolean } = {}): Promise<boolean> {
     if (o.loud) say(text);
     return false;
   } finally { syncing.value = false; }
+}
+let bilderAt = 0;
+/** Neue Fotos fürs Haus holen, höchstens alle zehn Minuten nachsehen. */
+async function doBilder(cfg: { repo: string; token: string; branch?: string }) {
+  if (!native || Date.now() - bilderAt < 10 * MIN) return;
+  bilderAt = Date.now();
+  try { if (await holeAlbum(cfg, http)) album.value = await ladeAlbum(); } catch (e) { console.warn('Bilder:', msg(e)); }
 }
 export function letterDone(l: Letter, take: boolean) {
   const before = state.value;
@@ -308,7 +334,8 @@ export async function start(): Promise<void> {
   // Die Vorschau beginnt morgens, da läuft gerade ein Fasten und es gibt am meisten zu sehen.
   if (__DEMO__ && !new URLSearchParams(location.search).get('t')) setClock(`${dateKey(new Date())}T09:40:00`);
   const raw = __DEMO__ ? (await import('../../tests/ui/demo')).demo(nowDate(), { kcal: true, days: 120, perDay: 0.06, startKg: 101, goalKg: 83, fasting: nowDate().getHours() < 12 || nowDate().getHours() > 18 }) : await load();
-  batch(() => { if (raw) state.value = hydrate(raw, today.value); loaded.value = true; });
+  const al = await ladeAlbum();
+  batch(() => { if (raw) state.value = hydrate(raw, today.value); album.value = al; loaded.value = true; });
   if (__DEMO__) say('Vorschau mit ausgedachten Zahlen.');
 }
 let leftAt = Date.now();

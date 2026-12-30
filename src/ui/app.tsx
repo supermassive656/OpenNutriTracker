@@ -2,8 +2,9 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ComponentType } from 'preact';
 import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { sky as himmel, sunElevation } from '../core/sun';
-import { letters, loaded, now, sheet, state, tab, updateInfo } from '../app/store';
+import { bildlicht, letters, loaded, now, sheet, state, tab, updateInfo } from '../app/store';
 import type { SheetName, Tab } from '../app/store';
+import { anzeige } from '../core/stimmung';
 import { native } from '../native/env';
 import { Icon, Meldung } from './kit';
 import type { IconName } from './kit';
@@ -15,13 +16,14 @@ import { Mehr } from './mehr';
 import { Start } from './start';
 import { EssenBlatt, FastenBlatt, Hand, Notiz, SchlafBlatt, TrainingBlatt, Wiegen, Woche } from './tun';
 import { MusterBlatt } from './muster';
+import { BildBlatt } from './blattbild';
 import { ClaudeBlatt, Erinnern, Fddb, HealthBlatt, Laden, Module, PlanBlatt, Ueber, Uebungen, WaageBlatt, Wer } from './stellen';
 
 const TABS: [Tab, string, IconName][] = [['heute', 'Heute', 'haus'], ['gewicht', 'Gewicht', 'waage'], ['essen', 'Essen', 'teller'], ['schlaf', 'Schlaf', 'mond'], ['mehr', 'Mehr', 'mehr']];
 const PAGES: Record<Tab, ComponentType> = { heute: Heute, gewicht: Gewicht, essen: Essen, schlaf: Schlaf, mehr: Mehr };
 const SHEETS: Record<SheetName, ComponentType<{ arg?: unknown }>> = {
   wiegen: Wiegen, hand: Hand, essen: EssenBlatt, fasten: FastenBlatt, notiz: Notiz, training: TrainingBlatt, schlaf: SchlafBlatt, woche: Woche, muster: MusterBlatt,
-  plan: PlanBlatt, erinnern: Erinnern, claude: ClaudeBlatt, waage: WaageBlatt, laden: Laden, module: Module, wer: Wer, ueber: Ueber, fddb: Fddb, health: HealthBlatt, uebungen: Uebungen,
+  plan: PlanBlatt, erinnern: Erinnern, claude: ClaudeBlatt, waage: WaageBlatt, laden: Laden, module: Module, wer: Wer, ueber: Ueber, fddb: Fddb, health: HealthBlatt, uebungen: Uebungen, bild: BildBlatt,
 };
 
 export const isDark = () => { const t = state.value.theme; return t === 'auto' ? sunElevation(now.value) < -3 : t === 'dunkel'; };
@@ -37,7 +39,7 @@ function Leiste({ color }: { color?: string }) {
 }
 
 export function AppView() {
-  const dark = isDark(), cur = tab.value, sky = sunElevation(now.value) <= 1.5, light = cur === 'heute' || !state.value.ready ? sky : dark;
+  const dark = isDark(), cur = tab.value, foto = bildlicht.value, sky = foto ? !foto.hell : sunElevation(now.value) <= 1.5, light = cur === 'heute' || !state.value.ready ? sky : dark;
   useEffect(() => { document.documentElement.dataset.thema = dark ? 'dunkel' : 'hell'; document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#162836' : '#f2f5f5'); }, [dark]);
   useEffect(() => { if (native) void SystemBars.setStyle({ style: light || !edge ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => undefined); }, [light]);
   useEffect(() => { scrollTo(0, 0); }, [cur]);
@@ -47,7 +49,7 @@ export function AppView() {
   const Page = PAGES[show.some(([t]) => t === cur) ? cur : 'heute'], sh = sheet.value, Blatt = sh && SHEETS[sh.name];
   return <>
     <main inert={!!sh}><Page /></main>
-    <Leiste color={Page === Heute ? `rgb(${himmel(now.value).top.map(Math.round).join(' ')})` : undefined} />
+    <Leiste color={Page !== Heute ? undefined : foto ? anzeige(foto.st.oben) : `rgb(${himmel(now.value).top.map(Math.round).join(' ')})`} />
     <nav class="nav" aria-label="Bereiche" inert={!!sh}>{show.map(([t, l, i]) => <button type="button" key={t} aria-current={t === cur ? 'page' : undefined} class={(t === 'heute' && letters.value.length > 0 && cur !== 'heute') || (t === 'mehr' && updateInfo.value.kind === 'bereit') ? 'punkt' : ''} onClick={() => { if (t === cur) scrollTo({ top: 0, behavior: 'smooth' }); tab.value = t; }}><span><Icon n={i} /></span>{l}</button>)}</nav>
     {Blatt && <Blatt key={sh.name} arg={sh.arg} />}
     <Meldung />

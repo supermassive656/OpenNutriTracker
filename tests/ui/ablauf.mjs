@@ -2,8 +2,9 @@
 import { chromium } from '@playwright/test';
 import { preview } from 'vite';
 import assert from 'node:assert/strict';
+import { probepaket } from './probepaket.mjs';
 const server = await preview({ preview: { port: 5198 }, logLevel: 'error' });
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--lang=de-DE'], env: { ...process.env, LANGUAGE: 'de' } });
+const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--lang=de-DE', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'], env: { ...process.env, LANGUAGE: 'de' } });
 const ctx = await browser.newContext({ viewport: { width: 412, height: 892 }, locale: 'de-DE', timezoneId: 'Europe/Berlin', reducedMotion: 'reduce' });
 const page = await ctx.newPage(), errors = [];
 page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -112,6 +113,24 @@ ok('Muster: gefunden, mit Bild belegt, eigene Charts gebaut und gemerkt, Karte f
   await mit(31); await at('2027-01-01T11:52:00'); await page.waitForTimeout(900); assert.equal(puts, 1); const abgelegt = JSON.parse(files.get('app/stand.json')); assert.deepEqual(abgelegt.post, { gelesen: ['p1', 'p2'], uebernommen: ['p1'] }); assert.ok(!files.get('app/stand.json').includes('"token"'));
   await page.evaluate(() => { for (const k of ['stand-a.json', 'stand-b.json']) { const d = JSON.parse(localStorage.getItem(k) ?? 'null'); if (d) { d.state.sync = { repo: '', seen: [] }; localStorage.setItem(k, JSON.stringify(d)); } } }); await page.unroute('https://api.github.com/**'); await at('2027-01-01T12:00:00');
   ok(`Nachrichten kommen bei jedem Öffnen (${gets} Abfragen), Übernehmen und Gelesen werden zurückgemeldet`);
+}
+
+// Das Haus als Foto: Bilder da -> Foto, Bild kaputt -> gezeichnetes Haus
+{
+  const paket = await probepaket(page), foto = async (kaputt) => {
+    const p = await ctx.newPage(), typ = { json: 'application/json', jpg: 'image/jpeg', png: 'image/png' }; if (!kaputt) p.on('pageerror', (e) => errors.push(e.message));
+    await p.route((u) => u.pathname === '/', async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()).replace('<head>', '<head><meta name="bilder" content="/bilder/">') }); });
+    await p.route('**/bilder/*', (r) => { const n = new URL(r.request().url()).pathname.split('/').pop(); return kaputt && n.endsWith('.jpg') ? r.fulfill({ status: 404 }) : r.fulfill({ body: Buffer.from(paket[n], 'base64'), contentType: typ[n.split('.').pop()] }); });
+    await p.goto(`http://localhost:5198/?t=${encodeURIComponent('2027-01-01T21:00:00+01:00')}`); return p;
+  };
+  const farben = async (p, loc) => p.evaluate(async (b) => { const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${b}`)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; let warm = 0, dunkel = 0; const s = new Set(); for (let k = 0; k < d.length; k += 16) { s.add((d[k] >> 3 << 10) | (d[k + 1] >> 3 << 5) | (d[k + 2] >> 3)); if (d[k] > 150 && d[k] > d[k + 2] * 1.5) warm++; if (d[k] + d[k + 1] + d[k + 2] < 150) dunkel++; } return { n: s.size, warm, dunkel: dunkel / (d.length / 16) }; }, (await loc.screenshot()).toString('base64'));
+  let p = await foto(false); await p.locator('.foto.da').waitFor({ timeout: 20000 }); await p.waitForTimeout(700); assert.equal(await p.locator('.szene').count(), 0); const nacht = await farben(p, p.locator('.foto')); assert.ok(nacht.n > 60 && nacht.dunkel > 0.5, JSON.stringify(nacht));
+  await p.locator('.haus-knopf').click(); const bl = p.locator('.blatt'); await bl.locator('.foto.da').waitFor({ timeout: 20000 }); await p.waitForTimeout(400); assert.match(await bl.innerText(), /von \d+ Fenstern\s+Jedes ist 100 Gramm im Trend/); assert.match(await bl.innerText(), /Warum es heute so aussieht/);
+  const vor = await farben(p, bl.locator('.foto')); await bl.getByRole('button', { name: 'So sieht es am Ziel aus' }).click(); await p.waitForTimeout(500); const ziel = await farben(p, bl.locator('.foto')); assert.ok(ziel.warm > vor.warm + 300, `${vor.warm} -> ${ziel.warm}`);
+  await bl.locator('.regler').focus(); await p.keyboard.press('Home'); await bl.locator('.regler').evaluate((e) => { e.value = '750'; e.dispatchEvent(new Event('input', { bubbles: true })); }); await p.waitForTimeout(400); assert.equal(await bl.locator('.bildprobe .zahl').innerText(), '12:30'); assert.ok((await farben(p, bl.locator('.foto'))).dunkel < 0.4);
+  for (const w of ['Nebel', 'Regen', 'Schnee', 'Klar']) await bl.getByRole('radio', { name: w }).click(); await bl.getByRole('button', { name: 'Jetzt', exact: true }).click(); await p.keyboard.press('Escape');
+  await p.getByRole('navigation').getByRole('button', { name: 'Gewicht' }).click(); assert.match(await p.locator('main').innerText(), /von \d+ Fenstern/); await p.close();
+  p = await foto(true); await p.locator('.szene').waitFor({ timeout: 20000 }); assert.equal(await p.locator('.foto').count(), 0); await p.close(); ok('Foto: Nacht, Ziel, Uhrzeit und Wetter; fehlt ein Bild, bleibt das gezeichnete Haus');
 }
 
 // Kleine und breite Bildschirme, große Schrift
