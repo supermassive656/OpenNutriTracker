@@ -1,0 +1,90 @@
+// Abgleich mit einem privaten GitHub-Repo. Die App legt ihren Stand ab und
+// holt Nachrichten und Planänderungen. Zugang hat nur, wer den Schlüssel hat:
+// dieses Handy und Claude über die eigene GitHub-Verbindung.
+import type { State } from './state';
+import { shareable } from './bridge';
+import { clock, dayKey } from './time';
+
+export interface SyncCfg { repo: string; token: string }
+export interface Letter { id: string; at: string; text: string; patch?: unknown }
+
+const API = 'https://api.github.com';
+export const FILE = 'app/stand.json';
+export const INBOX = 'claude/post.json';
+
+export class SyncError extends Error { constructor(msg: string, readonly status: number) { super(msg); } }
+
+const enc = (s: string) => { const b = new TextEncoder().encode(s); let o = ''; for (let i = 0; i < b.length; i += 0x8000) o += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(o); };
+const dec = (s: string) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+
+async function call(cfg: SyncCfg, path: string, init: RequestInit = {}, f: typeof fetch = fetch): Promise<Response> {
+  const r = await f(`${API}/repos/${cfg.repo}${path}`, {
+    ...init, cache: 'no-store',
+    headers: { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(init.headers ?? {}) },
+  });
+  if (r.ok || r.status === 404) return r;
+  if (r.status === 401) throw new SyncError('GitHub kennt den Schlüssel nicht mehr. Leg bitte einen neuen an.', 401);
+  if (r.status === 403) throw new SyncError('Der Schlüssel darf dieses Repo nicht beschreiben.', 403);
+  throw new SyncError(`GitHub antwortet mit Fehler ${r.status}.`, r.status);
+}
+
+/** Prüft Zugang und dass das Repo wirklich privat ist. Gesundheitsdaten gehen nie in ein öffentliches. */
+export async function check(cfg: SyncCfg, f: typeof fetch = fetch): Promise<void> {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo)) throw new SyncError('Das Repo fehlt noch, Form: name/repo.', 0);
+  const r = await call(cfg, '', {}, f);
+  if (r.status === 404) throw new SyncError('Dieses Repo finde ich nicht. Stimmt der Name, und gilt der Schlüssel dafür?', 404);
+  const j = await r.json() as { private?: boolean; permissions?: { push?: boolean } };
+  if (!j.private) throw new SyncError('Das Repo ist öffentlich. Hier kommen nur private infrage.', 0);
+  if (j.permissions && !j.permissions.push) throw new SyncError('Der Schlüssel darf nur lesen. Er braucht "Contents: Read and write".', 403);
+}
+
+async function read(cfg: SyncCfg, path: string, f: typeof fetch): Promise<{ text: string; sha: string } | null> {
+  const r = await call(cfg, `/contents/${path}`, {}, f);
+  if (r.status === 404) return null;
+  const j = await r.json() as { content?: string; sha: string; encoding?: string; size?: number };
+  if (j.encoding === 'base64' && j.content) return { text: dec(j.content), sha: j.sha };
+  // Über 1 MB liefert die Schnittstelle keinen Inhalt mit, der Blob-Weg schon.
+  const b = await call(cfg, `/git/blobs/${j.sha}`, {}, f);
+  return { text: dec((await b.json() as { content: string }).content), sha: j.sha };
+}
+
+let sha: string | null = null;
+
+export async function push(cfg: SyncCfg, s: State, now = new Date(), f: typeof fetch = fetch): Promise<void> {
+  const body = JSON.stringify({ at: now.toISOString(), state: shareable(s) }, null, 1);
+  for (let i = 0; i < 2; i++) {
+    if (sha == null) {
+      const r = await call(cfg, `/contents/${FILE}`, {}, f);
+      sha = r.status === 404 ? '' : (await r.json() as { sha: string }).sha;
+    }
+    try {
+      const r = await call(cfg, `/contents/${FILE}`, {
+        method: 'PUT',
+        body: JSON.stringify({ message: `Stand ${dayKey(now)} ${clock(now)}`, content: enc(body), ...(sha ? { sha } : {}) }),
+      }, f);
+      if (r.status === 404) throw new SyncError('Dieses Repo finde ich nicht mehr.', 404);
+      sha = (await r.json() as { content: { sha: string } }).content.sha;
+      return;
+    } catch (e) {
+      // Jemand anderes hat die Datei verändert: neu lesen und einmal wiederholen.
+      if (e instanceof SyncError && (e.status === 409 || e.status === 422) && i === 0) { sha = null; continue; }
+      throw e;
+    }
+  }
+}
+
+export async function letters(cfg: SyncCfg, f: typeof fetch = fetch): Promise<Letter[]> {
+  const r = await read(cfg, INBOX, f);
+  if (!r) return [];
+  try {
+    const j = JSON.parse(r.text) as { post?: unknown };
+    return (Array.isArray(j.post) ? j.post : []).filter((x): x is Letter => !!x && typeof x === 'object' && typeof (x as Letter).id === 'string' && typeof (x as Letter).text === 'string');
+  } catch { return []; }
+}
+
+export async function restore(cfg: SyncCfg, f: typeof fetch = fetch): Promise<unknown> {
+  const r = await read(cfg, FILE, f);
+  if (!r) throw new SyncError('Im Repo liegt noch keine Sicherung.', 404);
+  return (JSON.parse(r.text) as { state: unknown }).state;
+}
+export const resetSyncCache = () => { sha = null; };

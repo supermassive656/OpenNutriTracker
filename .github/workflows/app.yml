@@ -1,0 +1,60 @@
+name: App bauen
+
+on:
+  push:
+    branches: [more]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      APP_BUILD: ${{ github.run_number }}
+      APP_VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - name: Rechnungen prüfen
+        run: npm test
+      - name: Oberfläche bauen
+        run: npm run build
+      - run: npx cap sync android
+      - uses: gradle/actions/setup-gradle@v5
+      - name: App-Datei bauen
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleRelease --stacktrace
+      - name: Dateien bereitlegen
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk out/more.apk
+          (cd dist && zip -qr ../out/web.zip .)
+          SUM=$(sha256sum out/web.zip | cut -d' ' -f1)
+          NATIVE=$(cat native-version.txt)
+          node -e '
+            const [sum, native] = process.argv.slice(1);
+            const base = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/app`;
+            const notes = require("fs").readFileSync("NEU.md", "utf8").trim();
+            console.log(JSON.stringify({ version: process.env.APP_VERSION, native: +native, web: `${base}/web.zip`, sha256: sum, apk: `${base}/more.apk`, notes }, null, 2));
+          ' "$SUM" "$NATIVE" > out/latest.json
+          cat out/latest.json; ls -la out
+      - uses: actions/upload-artifact@v6
+        with: { name: more-app, path: out, retention-days: 14 }
+      - name: Als Download ablegen
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view app >/dev/null 2>&1 || gh release create app --prerelease --target "$GITHUB_SHA" --title "Море" --notes "Neuester Stand der App."
+          gh release edit app --prerelease --title "Море ${APP_VERSION}" --notes-file NEU.md
+          gh release upload app out/more.apk out/web.zip out/latest.json --clobber
