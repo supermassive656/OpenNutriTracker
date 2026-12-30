@@ -32,13 +32,13 @@ export function Leinwand({ high, ms, paint, wide }: { high: number; ms: number; 
 }
 
 /** Der Körper aus Kacheln. Mit dem Finger über den Balken geht es durch die Stunden, ein Tipp auf ein Feld erklärt es. */
-export function Koerper({ start, goal, h }: { start: Date; goal: number; h: number }) {
+export function Koerper({ start, goal, h, mehr }: { start: Date; goal: number; h: number; mehr: () => void }) {
   const [peek, setPeek] = useState<number | null>(null), [sel, setSel] = useState<TileId | null>(null), hold = useRef(false), t = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const back = () => { clearTimeout(t.current); t.current = setTimeout(() => { if (!hold.current) setPeek(null); }, 2600); };
+  const back = () => { clearTimeout(t.current); t.current = setTimeout(() => { if (!hold.current) setPeek(null); }, 6000); }; // Zeit genug, den Text zu lesen
   useEffect(() => () => clearTimeout(t.current), []);
   const x = peek ?? h, at = (v: number) => clock(start.getTime() + v * 60 * MIN), tap = (e: MouseEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), px = (e.clientX - r.left) / U, py = (e.clientY - r.top) / U;
-    const hit = tiles(r.width / U).find((q) => px >= q.x - 1.5 && px < q.x + 31.5 && py >= q.y - 1.5 && py < q.y + 31.5)?.id ?? null; setSel(hit === sel ? null : hit);
+    const hit = tiles(r.width / U).find((q) => px >= q.x - 1.5 && px < q.x + 31.5 && py >= q.y - 1.5 && py < q.y + 31.5)?.id ?? null; setSel(hit === sel ? null : hit); if (peek != null) back();
   };
   return <>
     <div class="acht" onClick={tap}>
@@ -48,7 +48,7 @@ export function Koerper({ start, goal, h }: { start: Date; goal: number; h: numb
     </div>
     <div class="stadium" aria-live="polite">
       {sel ? <p>{tileText(sel, x)}</p> : <p>{nowText(x)}</p>}
-      <p class="leer">{peek != null ? `Vorschau: Stunde ${String(peek).replace('.25', '¼').replace('.5', '½').replace('.75', '¾')}, das ist um ${at(peek)}.` : sel ? 'Noch einmal tippen: zurück.' : nextText(start, h, goal)}</p>
+      <p class="leer">{peek != null ? `Vorschau: Stunde ${String(peek).replace('.25', '¼').replace('.5', '½').replace('.75', '¾')}, das ist um ${at(peek)}.` : sel ? 'Noch einmal tippen: zurück.' : <>{nextText(start, h, goal)} <button type="button" class="link" onClick={mehr}>Was wann passiert</button></>}</p>
     </div>
   </>;
 }

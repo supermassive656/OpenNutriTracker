@@ -70,12 +70,11 @@ function FastenLauf() {
   if (!f.on || !run) return null;
   if (mehr) return <Stadien start={f.start} back={() => setMehr(false)} />;
   return <Sheet title="Fasten läuft">
-    <Koerper start={f.start} goal={run.goal} h={f.min / 60} />
+    <Koerper start={f.start} goal={run.goal} h={f.min / 60} mehr={() => setMehr(true)} />
     <div class="ziel"><h3>{f.done ? `Fertig seit ${clock(f.goalAt)}` : `Fertig ${when(f.goalAt, t)}`}</h3><p>{f.done ? `${fmtDur(f.min)} gefastet.` : `Noch ${fmtDur(f.goalMin - f.min)}.`} {fits(s.plan, f.start, run.goal)}</p></div>
     <Btn art="licht" onClick={() => { fastEnd(); close(); }}>Jetzt beenden</Btn>
     {end == null ? <Btn onClick={() => setEnd(clock(t))}>Ich habe schon früher gegessen</Btn>
       : <div class="reihe unten"><Time label="Gegessen um" value={end} set={setEnd} /><Btn art="licht" onClick={() => { const d = lastAt(end, t); if (d <= f.start) return say('Das wäre vor dem Beginn.'); fastEnd(d); close(); }}>Beenden</Btn></div>}
-    <Btn onClick={() => setMehr(true)}>Was wann passiert</Btn>
     <Dauer start={f.start} value={run.goal} set={(goal) => editFast(run, { goal })} />
     <When label="Angefangen" value={f.start} set={(d) => { if (d < nowDate()) editFast(run, { start: d.toISOString() }); }} />
     <Btn art="leise" onClick={() => { removeFast(run); close(); }}>Diesen Lauf verwerfen</Btn>
