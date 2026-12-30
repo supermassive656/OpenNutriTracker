@@ -88,9 +88,10 @@ function Fenster() {
   const s = state.value, day = today.value, tr = trend.value, pts = points.value;
   const cells: { v: string; l: string; go: () => void }[] = [];
   if (s.modules.waage) {
-    const old = pts.length ? trendAt(addDays(day, -7), pts) : null, d = tr && old && pts[0]!.day <= addDays(day, -6) ? tr.kg - old.kg : null;
+    // Vergleichen nur, wenn vor einer Woche wirklich gewogen wurde.
+    const old = pts.some((p) => p.day >= addDays(day, -10) && p.day <= addDays(day, -4)) ? trendAt(addDays(day, -7), pts) : null, d = tr && old ? tr.kg - old.kg : null;
     const last = pts[pts.length - 1], alt = last && last.day < addDays(day, -7);
-    cells.push({ v: tr ? `${kg(tr.kg)} kg` : '–', l: alt ? `am ${fmtDate(last.day)}` : d == null ? 'Gewicht' : `${d > 0 ? '+' : d < 0 ? '−' : ''}${kg(Math.abs(d))} in 7 Tagen`, go: () => { tab.value = 'gewicht'; } });
+    cells.push({ v: tr ? `${kg(tr.kg)} kg` : '–', l: alt ? `am ${fmtDate(last.day)}` : d == null ? 'Gewicht' : Math.abs(d) < 0.05 ? 'gleich geblieben' : `${d > 0 ? '+' : '−'}${kg(Math.abs(d))} in 7 Tagen`, go: () => { tab.value = 'gewicht'; } });
   }
   if (s.modules.essen === 'kcal') {
     const k = intakeByDay(s.meals).get(day) ?? 0, ziel = s.plan.kcal ?? targetFor(estimateBurn(s, day).kcal, s.plan.pace, s.profile.male).kcal;

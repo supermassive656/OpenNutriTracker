@@ -77,14 +77,14 @@ const STEP_TEXT: Record<LivePhase, string> = { suchen: 'Steig barfuß auf die Wa
 
 export function Wiegen() {
   const s = state.value, sc = s.scale, ready = isKey(sc.cak) && isKey(sc.c1) && isKey(sc.c2) || !native;
-  const [ph, setPh] = useState<LivePhase>('suchen'), [live, setLive] = useState<number | null>(null), [err, setErr] = useState(''), [ask, setAsk] = useState<Reading | null>(null), [done, setDone] = useState<{ r: Reading; was: number | null; win: number } | null>(null);
+  const [ph, setPh] = useState<LivePhase>('suchen'), [live, setLive] = useState<number | null>(null), [err, setErr] = useState(''), [ask, setAsk] = useState<Reading | null>(null), [done, setDone] = useState<{ r: Reading; was: number | null; win: number; start: boolean } | null>(null);
   const ac = useRef<AbortController | null>(null), before = useRef<State | null>(null);
   const user = { male: s.profile.male, age: Math.max(18, today.value.slice(0, 4) as unknown as number - s.profile.birthYear), height: s.profile.height, kg: trend.value?.kg ?? s.profile.startKg };
   const take = (r: Reading) => {
-    const was = trend.value?.kg ?? null, lit = haus.value.lit;
+    const was = trend.value?.kg ?? null, lit = haus.value.lit, start = !!state.value.profile.restart;
     before.current = state.value;
     addWeight({ kg: r.kg, src: 'waage', ...(r.fat ? { fat: r.fat } : {}), ...(r.ohm ? { ohm: r.ohm } : {}), ...(r.hr ? { hr: r.hr } : {}) }, true);
-    setAsk(null); setDone({ r, was, win: Math.max(0, haus.value.lit - lit) });
+    setAsk(null); setDone({ r, was, start, win: Math.max(0, haus.value.lit - lit) });
   };
   const run = async () => {
     ac.current?.abort(); const c = (ac.current = new AbortController());
@@ -108,7 +108,7 @@ export function Wiegen() {
   if (!ready) return <Sheet title="Wiegen"><p>Für die Waage fehlen noch die drei Schlüssel. Sie stehen in deiner Einrichtungsdatei.</p><Btn art="licht" onClick={() => open('laden')}>Einrichtung laden</Btn><Btn onClick={() => open('waage')}>Schlüssel eintippen</Btn><Btn art="leise" onClick={() => open('hand')}>Gewicht von Hand eintragen</Btn></Sheet>;
   return <Sheet title="Wiegen">
     <div class={`waage-anzeige${live != null && !done && !ask ? ' lebt' : ''}`} aria-live="polite">
-      {done ? <><p class="riesig">{kg(done.r.kg)}<small>kg</small></p><p>{done.win ? (done.win === 1 ? 'Ein Fenster mehr brennt.' : `${done.win} Fenster mehr brennen.`) : done.was != null ? `Trend: ${kg(trend.value!.kg)} kg. Einzelne Tage schwanken, der Trend zählt.` : 'Eingetragen. Ab jetzt zählt das Haus.'}</p></>
+      {done ? <><p class="riesig">{kg(done.r.kg)}<small>kg</small></p><p>{done.start ? 'Das ist dein Start. Ab hier geht jedes Achtelkilo ein Fenster an.' : done.win ? (done.win === 1 ? 'Ein Fenster mehr brennt.' : `${done.win} Fenster mehr brennen.`) : done.was != null ? `Trend: ${kg(trend.value!.kg)} kg. Einzelne Tage schwanken, der Trend zählt.` : 'Eingetragen. Ab jetzt zählt das Haus.'}</p></>
         : ask ? <><p class="riesig">{kg(ask.kg)}<small>kg</small></p><p>Das weicht stark ab. Bist du das?</p></>
           : err ? <><Icon n="waage" s={54} /><p>{err}</p></>
             : live != null ? <><p class="riesig">{kg(live)}<small>kg</small></p><p>{STEP_TEXT[ph]}</p></>
@@ -172,6 +172,7 @@ export function EssenBlatt({ arg }: { arg?: unknown }) {
       <div class="felder">{kcalOn && <><Num label="Kalorien" unit="kcal" value={kcal} set={setKcal} /><Num label="Eiweiß" unit="g" value={prot} set={setProt} /></>}<div class="ganz"><Time label="Uhrzeit" value={time} set={setTime} /></div></div>
       <Chips label="Art" list={[['mahlzeit', 'Mahlzeit'], ['snack', 'Snack'], ['suess', 'Süßes']]} value={kind} set={setKind} />
       {kcalOn && <div class="reihe voll"><Btn icon="suche" onClick={() => setFind(true)}>Produkt suchen</Btn>{!photo && <label class="btn still"><Icon n="foto" s={21} />Foto<input type="file" accept="image/*" capture="environment" hidden onChange={(x) => void pick(x.currentTarget.files?.[0])} /></label>}</div>}
+      {!photo && <label class="btn leise">Foto aus der Galerie<input type="file" accept="image/*" hidden onChange={(x) => void pick(x.currentTarget.files?.[0])} /></label>}
       {kcalOn && kcal == null && (photo || name) && <Btn icon="brief" onClick={() => void estimate()}>Von Claude schätzen lassen</Btn>}
       {!e && <Row title="Als Kachel behalten" sub="Beim nächsten Mal reicht ein Tipp" right={<Switch on={keep} set={setKeep} label="Als Kachel behalten" />} />}
       <div class="reihe voll">{e && <Btn art="gefahr" onClick={() => { removeMeal(e); close(); }}>Löschen</Btn>}<Btn art="licht" onClick={save}>{e ? 'Speichern' : 'Eintragen'}</Btn></div>

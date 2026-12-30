@@ -38,12 +38,12 @@ export type Tab = 'heute' | 'gewicht' | 'essen' | 'schlaf' | 'mehr';
 export type SheetName = 'wiegen' | 'hand' | 'essen' | 'fasten' | 'notiz' | 'training' | 'schlaf' | 'plan' | 'erinnern' | 'claude' | 'waage' | 'laden' | 'module' | 'wer' | 'ueber' | 'fddb' | 'health' | 'uebungen' | 'woche';
 export interface SheetOpen { name: SheetName; arg?: unknown }
 export const tab = signal<Tab>('heute');
-export const sheet = signal<SheetOpen | null>(null);
-export const open = (name: SheetName, arg?: unknown) => { sheet.value = { name, arg }; };
-export const close = () => { sheet.value = null; };
-
 export interface Toast { text: string; undo?: () => void; id: number }
 export const toast = signal<Toast | null>(null);
+export const sheet = signal<SheetOpen | null>(null);
+export const open = (name: SheetName, arg?: unknown) => { toast.value = null; sheet.value = { name, arg }; };
+export const close = () => { sheet.value = null; };
+
 let toastN = 0, toastT: ReturnType<typeof setTimeout> | undefined;
 export function say(text: string, undo?: () => void) {
   clearTimeout(toastT);
@@ -204,7 +204,7 @@ export function applySetup(text: string): string {
   set(() => next);
   if (!before.ready) askReminders();
   const d = { m: next.weights.length - before.weights.length, n: next.sleep.length - before.sleep.length };
-  const got = [d.m > 0 && `${d.m} Messungen`, d.n > 0 && `${d.n} Nächte`].filter(Boolean).join(' und ');
+  const got = [d.m > 0 && `${d.m} ${d.m === 1 ? 'Messung' : 'Messungen'}`, d.n > 0 && `${d.n} ${d.n === 1 ? 'Nacht' : 'Nächten'}`].filter(Boolean).join(' und ');
   return got ? `Übernommen, mit ${got}.` : 'Übernommen.';
 }
 export function importFddb(text: string): string {
