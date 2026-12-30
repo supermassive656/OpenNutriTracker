@@ -185,6 +185,7 @@ function Suche({ back, take }: { back: () => void; take: (h: Hit, gram: number) 
   const choose = (h: Hit) => { setHit(h); setG(h.serving ?? 100); };
   const go = async (text = q) => {
     const t = text.trim(); if (t.length < 2) return;
+    (document.activeElement as HTMLElement | null)?.blur(); // Tastatur weg, Platz für Treffer
     setBusy(true); setErr(''); setList(null);
     try { if (/^\d{8,14}$/.test(t)) { const h = await byCode(t, get); if (h) choose(h); else setErr('Dieser Strichcode ist nicht in der Datenbank.'); } else { const r = await byName(t, get); setList(r); if (!r.length) setErr('Nichts gefunden.'); } }
     catch { setErr('Open Food Facts antwortet gerade nicht. Trag die Zahlen von der Packung ein.'); } finally { setBusy(false); }

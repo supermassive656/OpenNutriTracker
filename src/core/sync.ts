@@ -26,7 +26,7 @@ async function call(cfg: SyncCfg, path: string, init: RequestInit = {}, f: typeo
   });
   if (r.ok || r.status === 404) return r;
   if (r.status === 401) throw new SyncError('GitHub kennt den Schlüssel nicht mehr. Leg bitte einen neuen an.', 401);
-  if (r.status === 403) throw new SyncError('Der Schlüssel darf dieses Repo nicht beschreiben.', 403);
+  if (r.status === 403) throw new SyncError('Der Schlüssel darf hier nicht schreiben. Er braucht bei „Contents“ das Recht „Read and write“.', 403);
   throw new SyncError(`GitHub antwortet mit Fehler ${r.status}.`, r.status);
 }
 
@@ -37,9 +37,8 @@ export async function check(cfg: SyncCfg, f: typeof fetch = fetch): Promise<void
   if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo)) throw new SyncError('Das Repo fehlt noch, Form: name/repo.', 0);
   const r = await call(cfg, '', {}, f);
   if (r.status === 404) throw new SyncError('Dieses Repo finde ich nicht. Stimmt der Name, und gilt der Schlüssel dafür?', 404);
-  const j = await r.json() as { private?: boolean; permissions?: { push?: boolean } };
+  const j = await r.json() as { private?: boolean };
   if (!j.private && cfg.branch !== PROBE) throw new SyncError('Das Repo ist öffentlich. Hier kommen nur private infrage.', 0);
-  if (j.permissions && !j.permissions.push) throw new SyncError('Der Schlüssel darf nur lesen. Er braucht "Contents: Read and write".', 403);
 }
 
 async function read(cfg: SyncCfg, path: string, f: typeof fetch): Promise<{ text: string; sha: string } | null> {

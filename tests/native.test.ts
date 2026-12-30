@@ -83,6 +83,15 @@ describe('Lebensmittelsuche', () => {
     let n = 0;
     expect(await byName('skyr', async () => { if (n++ === 0) throw new Error('502'); return { products: [{ ...p, brands: 'Marke,Zweite' }] }; })).toHaveLength(1);
   });
+  it('zeigt Passendes aus Deutschland zuerst', async () => {
+    const p = (product_name: string, land: string, popularity_key = 0) => ({ product_name, countries_tags: [land], popularity_key, nutriments: { 'energy-kcal_100g': 60 + popularity_key } });
+    const r = await byName('skyr natur', async () => ({ hits: [p('Kompott', 'en:germany'), p('Skyr natur', 'en:belgium', 9), p('Natur Skyr', 'en:germany', 1), p('Skyr Natur', 'en:germany', 5)] }));
+    expect(r.map((x) => `${x.name} ${x.kcal100}`)).toEqual(['Skyr Natur 65', 'Natur Skyr 61', 'Skyr natur 69', 'Kompott 60']);
+  });
+  it('macht aus Marken-Kürzeln lesbare Namen', () => {
+    const b = (brands: unknown) => toHit({ product_name: 'x', brands, nutriments: { 'energy-kcal_100g': 60 } })!.brand;
+    expect([b(['xx:k-classic']), b(['xx:DELHAIZE']), b('Milram, DMK'), b(undefined)]).toEqual(['K Classic', 'DELHAIZE', 'Milram', '']);
+  });
   it('wirft Unbrauchbares weg', () => { expect(toHit({ product_name: 'x', nutriments: {} })).toBeNull(); expect(toHit({ product_name: '', nutriments: { 'energy-kcal_100g': 50 } })).toBeNull(); });
 });
 
