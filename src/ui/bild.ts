@@ -84,8 +84,8 @@ export class Maler {
   fertig() { this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, new Uint8Array(4)); }
   frei() { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 
-  sterne(d: Sterne) {
-    if (this.S) return; const gl = this.gl, hdr = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float'), w = 1428, h = Math.round(w * this.p.himmel[3] / this.p.himmel[2]);
+  sterne(d: Sterne, w = 1428) {
+    if (this.S) return; const gl = this.gl, hdr = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float'), h = Math.round(w * this.p.himmel[3] / this.p.himmel[2]);
     const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); if (hdr) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     this.par(gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); const f = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const stern = this.prog(VERT_STERN, FRAG_STERN), milch = this.prog(VERT, FRAG_MILCH), vm = gl.createVertexArray()!, vs = gl.createVertexArray()!;

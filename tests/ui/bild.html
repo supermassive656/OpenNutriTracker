@@ -4,7 +4,7 @@
 import { Maler } from '/src/ui/bild.ts'; import { KLAR, stimmung } from '/src/core/stimmung.ts'; import { wach } from '/src/core/wetter.ts'; import { lies } from '/src/core/sterne.ts';
 const q = new URLSearchParams(location.search), n = (k, d) => (q.has(k) ? Number(q.get(k)) : d), dir = q.get('pack'), c = document.getElementById('c');
 const p = await (await fetch(`${dir}/paket.json`)).json(), w = n('w', 419), h = n('h', p.blick.hoch), dpr = n('dpr', 2); c.width = w * dpr; c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px';
-const m = new Maler(c, p); m.sterne(lies(await (await fetch('/sterne.bin')).arrayBuffer())); const hole = async (f) => { if (!m.hat(f)) m.lege(f, await createImageBitmap(await (await fetch(`${dir}/${f}`)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })); };
+const m = new Maler(c, p); m.sterne(lies(await (await fetch('/sterne.bin')).arrayBuffer()), n('sterne', 1428)); const hole = async (f) => { if (!m.hat(f)) m.lege(f, await createImageBitmap(await (await fetch(`${dir}/${f}`)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })); };
 const b = { x: n('x', p.blick.x), oben: n('oben', p.blick.oben), b: n('b', p.blick.b) };
 /** t: Zeit, w: Wetter, an: Fenster, mond: 0 bis 1 oder null, nur: genau dieses Bild */
 window.frei = async (o) => {

@@ -81,10 +81,10 @@ describe('Jahreszeiten und Keyframes', () => {
 });
 
 describe('Der echte Sternenhimmel', () => {
-  const alt = (y: number) => 2 * Math.atan(y * Math.PI / 360) * 180 / Math.PI, hoehe = (t: string, ra: number, de: number) => { const p = ort(blickmatrix(new Date(t), 0), ra, de)!; return [p[0], alt(p[1])] as const; };
+  const alt = (y: number) => 2 * Math.atan(y * Math.PI / 360) * 180 / Math.PI, hoehe = (t: string, ra: number, de: number) => { const p = ort(blickmatrix(new Date(t), 0, 50, 10), ra, de)!; return [p[0], alt(p[1])] as const; };
   it('Mitte Januar um 22:45 steht Beteigeuze im Süden, 47 Grad hoch, Sirius links darunter', () => { const [x, h] = hoehe('2027-01-14T22:45:00+01:00', 88.8, 7.4), [sx, sh] = hoehe('2027-01-14T22:45:00+01:00', 101.3, -16.7); expect(Math.abs(x)).toBeLessThan(5); expect(h).toBeCloseTo(47.4, 0); expect(sx).toBeLessThan(-8); expect(sh).toBeGreaterThan(20); expect(sh).toBeLessThan(24); });
   it('Sterne wandern nach rechts, also nach Westen', () => expect(hoehe('2027-01-14T23:45:00+01:00', 88.8, 7.4)[0]).toBeGreaterThan(10));
-  it('Sternzeit läuft vier Minuten am Tag vor', () => { const a = sternzeit(new Date('2027-01-14T22:00:00Z')), b = sternzeit(new Date('2027-01-15T21:56:04Z')); expect(Math.abs(a - b)).toBeLessThan(0.05); });
+  it('Sternzeit läuft vier Minuten am Tag vor', () => { const a = sternzeit(new Date('2027-01-14T22:00:00Z'), 10), b = sternzeit(new Date('2027-01-15T21:56:04Z'), 10); expect(Math.abs(a - b)).toBeLessThan(0.05); });
   it('liest die Sterndatei', () => { const b = new ArrayBuffer(6), v = new DataView(b); v.setUint16(0, 0, true); v.setInt16(2, 32767, true); v.setUint8(4, 50); v.setUint8(5, 40); const s = lies(b); expect(s.n).toBe(1); expect([...s.daten].map((x) => Math.round(x * 100) / 100)).toEqual([0, 0, 1, 0, 0]); });
   it('in den Nächten der Perseiden fallen mehr Sternschnuppen', () => expect(schnuppen(new Date('2027-08-12T23:00'))).toBeGreaterThan(5 * schnuppen(new Date('2027-07-15T23:00'))));
 });

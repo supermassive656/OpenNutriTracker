@@ -8,8 +8,8 @@ export function sternzeit(d: Date, lon = -new Date(d.getFullYear(), 0, 1).getTim
 }
 
 /** Drehmatrix (zeilenweise): Himmelsrichtung im Äquatorsystem -> rechts (Westen), oben, vorn (Süden, um `hoch` Grad angehoben). */
-export function blickmatrix(d: Date, hoch: number, lat = 50): number[] {
-  const t = sternzeit(d) * R, s = Math.sin(lat * R), c = Math.cos(lat * R), ch = Math.cos(hoch * R), sh = Math.sin(hoch * R), x = [Math.cos(t), Math.sin(t), 0];
+export function blickmatrix(d: Date, hoch: number, lat = 50, lon?: number): number[] {
+  const t = sternzeit(d, lon) * R, s = Math.sin(lat * R), c = Math.cos(lat * R), ch = Math.cos(hoch * R), sh = Math.sin(hoch * R), x = [Math.cos(t), Math.sin(t), 0];
   const rechts = [Math.sin(t), -Math.cos(t), 0], vor = [s * x[0]!, s * x[1]!, -c], auf = [c * x[0]!, c * x[1]!, s];
   return [...rechts, ...auf.map((v, i) => ch * v - sh * vor[i]!), ...vor.map((v, i) => ch * v + sh * auf[i]!)];
 }
