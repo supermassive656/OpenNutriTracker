@@ -198,6 +198,16 @@ ul.liste { list-style: none; padding: 0; } label.btn { cursor: pointer; }
 .tagbalken::-webkit-slider-thumb { appearance: none; width: 12px; height: 34px; margin-top: -6px; border-radius: 6px; background: var(--licht); border: 2px solid var(--flaeche, #fff); box-shadow: 0 1px 4px rgb(0 0 0 / .4); }
 .grund b { display: block; font-size: 18px; } .grund { color: var(--tinte2); } .grund b { color: var(--tinte); }
 
+/* --- Tiefe beim Scrollen --- */
+/* Das Bild bleibt zurück und geht halb so schnell wie die Karten, die Uhr liegt dazwischen. Im Bild selbst verschiebt sich nichts. */
+@supports (animation-timeline: view()) {
+  .buehne, .bildprobe { view-timeline: --tiefe block; view-timeline-inset: 0; overflow: clip; }
+  .buehne > .foto, .buehne > .szene, .bildprobe > .foto, .buehne > .uhr, .bildprobe > .zahl { animation: tiefe-bild linear both; animation-timeline: --tiefe; animation-range: exit-crossing 0% exit-crossing 100%; }
+  .buehne > .uhr, .bildprobe > .zahl { animation-name: tiefe-uhr; }
+}
+@keyframes tiefe-bild { to { transform: translateY(50%); } }
+@keyframes tiefe-uhr { to { transform: translateY(130px); } }
+
 /* --- Das Fastenbild --- */
 .acht { display: block; position: relative; background: #15133d; overflow: hidden; } .acht canvas { display: block; width: 100%; }
 .acht::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgb(0 0 0 / .16) 0 1px, transparent 1px 3px); }
