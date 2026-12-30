@@ -118,7 +118,9 @@ vec3 nebelfarbe(vec2 p) { return mix(uLow, uMid, .35) * (1. + .35 * uW.x * uNach
 /** Himmel mit Sternen, Mond und Nebel über dem gemalten Grund c. */
 vec3 himmel(vec2 p, vec3 c) {
   // Frei ist der Himmel, wo er nicht heller ist als seine Umgebung (Wolken) und nicht im Schein der Stadt liegt
-  float y = max(p.y, 0.), L = lum(c), frei = 1.; vec2 m = ort(p); if (uNacht > .01 || uSt.x > .01) frei = mix(1., (1. - smoothstep(.14, .62, L / max(lum(himmelroh(m, 5.5)), 2e-4) - 1.)) * (1. - smoothstep(.09, .30, L)), max(uNacht, step(.01, uSt.x)));
+  float y = max(p.y, 0.), L = lum(c), frei = 1.; vec2 m = ort(p);
+  // Verglichen wird weichgezeichnet und mitgezogen, sonst reißt jedes Korn ein Loch in die Milchstraße
+  if (uNacht > .01 || uSt.x > .01) frei = mix(1., (1. - smoothstep(.14, .62, lum(zug(m, 3.6)) / max(lum(himmelroh(m, 6.)), 4e-4) - 1.)) * (1. - smoothstep(.09, .30, L)), max(uNacht, step(.01, uSt.x)));
   vec2 d = (p - vec2(uMo.x - uA.x, uA.y - uMo.y) / uA.w) / .034; float r2 = dot(d, d), mh = uMo.w * uMo.z;
   c *= 1. + 1.4 * mh * uNacht * ex(r2 * .0040) * (1. - frei) * (1. - smoothstep(.10, .35, L));   // Wolken in der Nähe des Mondes werden heller
   if (uSt.x > .01) {
@@ -171,9 +173,16 @@ vec3 szene(vec2 p, float lod, out float hi, out vec3 g) {
   float fd = uW.x * (.45 + 1.1 * bank(p)), tief = max(.2, .35 + (k.g - .28) * 3.1), nb = 1. - ex((fd * 1.25 * ex(max(0., p.y - .12) / .30) + fd * .42) * tief);
   return mix(mix(c, nebelfarbe(p), nb), h, k.r);
 }
-vec3 schein(vec2 p) {
-  vec2 m = ort(p), e = (m - uF.xy) / uF.zw, q = clamp(e, 0., 1.); float aus = ex(length((e - q) * uF.zw) / 60.);
-  return (textureLod(tE, q, 3.).rgb * .20 + textureLod(tE, q, 4.6).rgb * .34 + textureLod(tE, q, 6.).rgb * .50) * aus * uFen.y;
+/** Kleine Stufe des Fensterlichts, weich gelesen (kubisch): sonst stünde über den Dächern ein eckiger Fleck. */
+vec3 weich(vec2 q, int l) {
+  vec2 g = vec2(textureSize(tE, l)), t = q * g - .5, i = floor(t), f = t - i, u = 1. - f, w0 = u * u * u / 6., w1 = (4. - 6. * f * f + 3. * f * f * f) / 6., w3 = f * f * f / 6., w2 = 1. - w0 - w1 - w3, s0 = w0 + w1, s1 = w2 + w3;
+  vec2 a = (i - .5 + w1 / s0) / g, b = (i + 1.5 + w3 / s1) / g; float z = float(l);
+  return (textureLod(tE, a, z).rgb * s0.x + textureLod(tE, vec2(b.x, a.y), z).rgb * s1.x) * s0.y + (textureLod(tE, vec2(a.x, b.y), z).rgb * s0.x + textureLod(tE, b, z).rgb * s1.x) * s1.y;
+}
+/** Schein um die Fenster. In klarer Luft bleibt er am Haus, über den Dächern steht nur ein Hauch. */
+vec3 schein(vec2 p, float luft) {
+  vec2 m = ort(p), e = (m - uF.xy) / uF.zw, q = clamp(e, 0., 1.); float aus = ex(length((e - q) * uF.zw) / 60.) * uFen.y * mix(1., .30, luft); if (aus < .004) return vec3(0.);
+  return (textureLod(tE, q, 3.).rgb * .20 + weich(q, 4) * .20 + weich(q, 5) * .24 + weich(q, 6) * .40) * aus;
 }
 float ringe(vec2 p) {
   float s = 0.;
@@ -191,9 +200,9 @@ void main() {
     vec2 w = (n1 + n2 * .5) * wi * (.25 + fern) + rg * .05, q = vec2(p.x + w.x * .035, max(.028, -p.y + w.y * .16)), mq = ort(q);
     vec2 w2 = (n2 + n1.yx * .25) * wi * (.25 + fern) + rg * .05; c = land(m + vec2(w2.x * .012, w2.y * .030) * uA.w, wi * .5 + uW.y * .5);
     float R = mix(.86, .42, smoothstep(.06, .85, -p.y)), l1; vec3 h0, s = szene(q, .6 + wi, l1, h0); c += max(vec3(0.), (s - h0) * l1) * R;
-    c += (fenster(mq, 1. + wi) * .62 + fenster(mq + vec2(0., n2.y * .05 * wi) * uF.zw, 2.6) * .5) * uFen.x * R + schein(q) * R * .9 + rg * .05 * uLow;
+    c += (fenster(mq, 1. + wi) * .62 + fenster(mq + vec2(0., n2.y * .05 * wi) * uF.zw, 2.6) * .5) * uFen.x * R + schein(q, l1) * R * .9 + rg * .05 * uLow;
     c = mix(c, nebelfarbe(vec2(p.x, 0.)), 1. - ex(uW.x * (.45 + 1.1 * bank(p)) * .58 * pow(.034 / (.034 - ufer - p.y), .6)));
-  } else c = szene(p, 0., hi, gr) + schein(p);
+  } else { c = szene(p, 0., hi, gr); c += schein(p, hi); }
   if (uW.y > .01) {
     float s = 0.; for (int i = 0; i < 3; i++) { float f = 1. + float(i) * .75; vec2 q = vec2(p.x - p.y * (.05 + uW.w * .12), -p.y) * vec2(78., 5.2) * f; q.y -= uT * (3.4 - float(i) * .5); q.y += hash(vec2(floor(q.x), 3. + float(i))) * 17.; vec2 g = floor(q), r = fract(q); s += step(.78, hash(g + float(i) * 31.)) * smoothstep(.5, .12, abs(r.x - .5)) * smoothstep(0., .3, r.y) * smoothstep(.9, .3, r.y) * (1. - float(i) * .25); }
     vec3 rf = mix(uLow, uMid, .5); c = mix(c, rf, uW.y * .14); c += (rf * .30 + .003) * s * uW.y;

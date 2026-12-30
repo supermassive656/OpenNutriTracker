@@ -175,7 +175,8 @@ def abgleich():
     tap('^Heute$', 40); see('Von Claude', 90); shot('42-nachricht'); see('Fenstern sind an', 120); time.sleep(8); shot('43-foto')
     sh('input swipe 500 1700 500 1000 200'); time.sleep(2); tap('^Übernehmen$', 60); time.sleep(3); assert not find('Von Claude', 3), 'Nachricht bleibt liegen'
     tap('^Mehr$', 60); sh('input swipe 500 1700 500 700 200'); time.sleep(1); tap('^Claude', 30); tap('Jetzt abgleichen', 30); time.sleep(8); sh('input keyevent KEYCODE_BACK'); time.sleep(1)
-    tap('^Heute$', 40); tap('^Das Bild erklären$', 60); see('Warum es heute so aussieht', 90); time.sleep(8); shot('44-bild'); tap('^Sommer$', 60); time.sleep(10); shot('44b-sommer'); sh('input keyevent KEYCODE_BACK'); time.sleep(2)
+    tap('^Heute$', 40); tap('^Das Bild erklären$', 60); see('^Sommer$', 90); time.sleep(8); shot('44-bild'); tap('^Sommer$', 60); time.sleep(10); shot('44b-sommer')
+    sh('input swipe 500 1900 500 900 300'); see('Warum es heute so aussieht', 60); shot('44c-warum'); sh('input keyevent KEYCODE_BACK'); time.sleep(2)
     quit_(); launch(); see('Fenstern sind an', 120); time.sleep(8); shot('45-foto-neustart'); alive(); print('ok Abgleich in beide Richtungen, Foto geladen')
 
 def update(old):
