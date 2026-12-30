@@ -86,7 +86,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Europe/Berlin -dns-server 8.8.8.8,1.1.1.1
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -timezone Europe/Berlin -dns-server 8.8.8.8,1.1.1.1
           disable-animations: true
           script: python3 tests/handy/probe.py out/panelka.apk
         env: { TOKEN: '${{ github.token }}' }

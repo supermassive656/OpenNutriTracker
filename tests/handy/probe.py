@@ -96,12 +96,22 @@ def main(apk):
     uri = put('kachel.json', json.dumps({'foods': [{'id': 'probe', 'name': 'Probekachel', 'kcal': 321, 'prot': 12, 'kind': 'mahlzeit', 'n': 99}], 'modules': {'essen': 'kcal'}}))
     print('Datei:', uri); sh(f'am start -W -a android.intent.action.VIEW -d {uri} -t application/json --grant-read-uri-permission -n {PKG}/.MainActivity'); time.sleep(3)
     tap('^Essen$'); tap('^Eintragen$'); see('Probekachel'); shot('60-kacheln'); print('ok Öffnen mit')
+    # Foto aufnehmen: Kamera-App öffnen, auslösen, bestätigen. Je nach Android heißen die Knöpfe anders, deshalb nur melden.
+    tap('^Foto$'); time.sleep(6)
+    for pat in ('(?i)^(next|got it|while using the app|only this time|allow|ok)$',) * 2: tap(pat, 2, must=False)
+    shot('62-kamera'); print('Kamera zeigt:', [t for t in texts() if t][:10])
+    tap('(?i)shutter|take photo|capture', 4, must=False); time.sleep(4); shot('63-aufnahme'); tap('(?i)^(done|ok|confirm|use photo|accept)$', 5, must=False); time.sleep(4)
+    if not find('Was gab es', 4): sh('input keyevent KEYCODE_BACK'); time.sleep(2)
+    shot('64-mit-foto'); print('Foto im Eintrag:', 'ok' if find('Von Claude schätzen|Als Kachel', 2) else 'nein'); alive()
+    if not find('^Etwas anderes$', 2): sh('input keyevent KEYCODE_BACK'); time.sleep(1); tap('^Eintragen$')
     # Produktsuche gegen das echte Open Food Facts (darf ausfallen, dann nur melden)
     tap('^Etwas anderes$'); tap('^Produkt suchen$'); time.sleep(1); sh('input text skyr'); sh('input keyevent KEYCODE_ENTER'); time.sleep(9); shot('61-suche'); print('Suche:', [t for t in texts() if re.search('(?i)skyr|antwortet|gefunden', t)][:6])
     sh('input keyevent KEYCODE_BACK'); time.sleep(1); sh('input keyevent KEYCODE_BACK'); time.sleep(1); alive()
     # Health Connect fragt nach den Rechten
     tap('^Mehr$'); sh('input swipe 500 1700 500 700 200'); time.sleep(1); tap('Uhr und FDDB'); shot('24-health'); alive()
-    tap('^Erlauben$'); time.sleep(5); shot('24b-rechte'); print('Rechte:', [t for t in texts() if t][:14])
+    tap('^Erlauben$'); time.sleep(5)
+    if tap('(?i)^get started$', 3, must=False): time.sleep(3)
+    shot('24b-rechte'); print('Rechte:', [t for t in texts() if t][:14])
     tap('(?i)^allow all', 5, must=False); time.sleep(1); tap('^Allow$', 5, must=False); time.sleep(5); shot('24c-gelesen'); print('Danach:', [t for t in texts() if re.search('Gelesen|erlaubt|frei|Health Connect', t)][:5])
     for _ in range(3):
         if find('^(Uhr und FDDB|Mehr)$', 2): break
