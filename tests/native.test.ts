@@ -3,7 +3,7 @@ import { defaults, hydrate } from '../src/core/state';
 import { remindersFor } from '../src/core/remind';
 import { sky, sunElevation } from '../src/core/sun';
 import { byName, toHit } from '../src/core/off';
-import { mergeHealth, toMeals, toSleep } from '../src/native/health';
+import { mergeHealth, toMeals, toSleep, watchSteps } from '../src/native/health';
 import { newer } from '../src/native/updates';
 import { week, weekDue } from '../src/core/week';
 import { addDays, atDay } from '../src/core/time';
@@ -72,6 +72,10 @@ describe('Himmel', () => {
 });
 
 describe('Health Connect', () => {
+  it('zählt Schritte wie die Uhr und lässt das Handy in der Tasche weg', () => {
+    const st = (startDate: string, value: number, sourceId: string) => ({ dataType: 'steps' as const, value, unit: 'count' as const, startDate: D(startDate).toISOString(), endDate: D(startDate).toISOString(), sourceId }), G = 'com.garmin.android.apps.connectmobile';
+    expect(watchSteps([st('2026-12-28T09:00:00', 1200, G), st('2026-12-28T23:50:00', 300, G), st('2026-12-28T09:05:00', 900, 'android'), st('2026-12-29T00:10:00', 80, G), st('2026-12-30T10:00:00', 500, 'android')])).toEqual({ '2026-12-28': 1500, '2026-12-29': 80 });
+  });
   const night = { dataType: 'sleep' as const, value: 480, unit: 'minute' as const, startDate: '2026-12-29T02:00:00Z', endDate: '2026-12-29T10:00:00Z', platformId: 'n1', stages: [{ startDate: '', endDate: '', stage: 'awake' as const, durationMinutes: 25 }, { startDate: '', endDate: '', stage: 'deep' as const, durationMinutes: 90 }] };
   it('zieht Wachphasen ab', () => expect(toSleep(night).min).toBe(455));
   it('ist wiederholbar: zweimal einlesen verdoppelt nichts', () => {

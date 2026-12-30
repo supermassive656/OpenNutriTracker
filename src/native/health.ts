@@ -7,7 +7,7 @@ import { addDays, dayKey, dateKey, parseDay } from '../core/time';
 import { native } from './env';
 
 const READ: HealthDataType[] = ['sleep', 'steps', 'weight', 'dietaryEnergyConsumed', 'dietaryProtein'];
-const OWN = 'app.panelka.haus';
+const OWN = 'app.panelka.haus', GARMIN = 'com.garmin.android.apps.connectmobile';
 
 export async function healthThere(): Promise<boolean> {
   if (!native) return false;
@@ -21,9 +21,10 @@ export async function askHealth(): Promise<HealthDataType[]> {
 }
 export const openHealth = () => Health.openHealthConnectSettings();
 
-export interface Pulled { sleep: Sleep[]; steps: Record<string, number>; weights: Weight[]; meals: Meal[]; from: string[] }
+export interface Pulled { sleep: Sleep[]; steps: Record<string, number>; weights: Weight[]; meals: Meal[]; from: string[]; uhr?: boolean }
 
-export async function pullHealth(now: Date): Promise<Pulled> {
+/** `fresh`: Ab diesem Tag die Schritte einzeln lesen. Ohne Angabe die letzten 30 Tage. */
+export async function pullHealth(now: Date, fresh?: string): Promise<Pulled> {
   const today = dayKey(now), out: Pulled = { sleep: [], steps: {}, weights: [], meals: [], from: [] };
   const startDate = parseDay(addDays(today, -29)).toISOString(), endDate = now.toISOString();
   const ok = (await Health.checkAuthorization({ read: READ })).readAuthorized;
@@ -35,9 +36,22 @@ export async function pullHealth(now: Date): Promise<Pulled> {
   if (ok.includes('steps')) {
     const r = await Health.queryAggregated({ dataType: 'steps', startDate, endDate, bucket: 'day', aggregation: 'sum' });
     for (const x of r.samples) if (x.value > 0) out.steps[dateKey(new Date(x.startDate))] = Math.round(x.value);
+    // Die Summe über alle Quellen zählt das Handy in der Tasche mit. Wo die Uhr etwas gemeldet hat, gilt die Uhr.
+    const from = fresh && fresh > addDays(today, -29) ? fresh : addDays(today, -29);
+    for (const d of Object.keys(out.steps)) if (d < from) delete out.steps[d]; // steht schon richtig da
+    // Für heute bleibt die Summe: Die Uhr meldet oft erst Stunden später.
+    try { const w = watchSteps((await Health.readSamples({ dataType: 'steps', startDate: parseDay(from).toISOString(), endDate, limit: 20_000, ascending: true })).samples); delete w[dateKey(now)]; Object.assign(out.steps, w); out.uhr = true; } catch { /* dann bleibt überall die Summe */ }
   }
   out.from = ok;
   return out;
+}
+
+/** Schritte je Kalendertag, nur von der Uhr. */
+export function watchSteps(raw: HealthSample[]): Record<string, number> {
+  const by: Record<string, number> = {};
+  for (const x of raw) if (x.sourceId === GARMIN && x.value > 0) { const d = dateKey(new Date(x.startDate)); by[d] = (by[d] ?? 0) + x.value; }
+  for (const d of Object.keys(by)) by[d] = Math.round(by[d]!);
+  return by;
 }
 
 /** Wachphasen zählen nicht als Schlaf. */
@@ -68,7 +82,7 @@ export function mergeHealth(s: State, got: Pulled): State {
   const byT = (a: { t: string }, b: { t: string }) => Date.parse(a.t) - Date.parse(b.t);
   // Sobald Kalorien ankommen, zeigt die App sie auch.
   const modules = s.modules.essen === 'zeit' && h.meals.some((m) => !s.meals.some((o) => o.id === m.id)) ? { ...s.modules, essen: 'kcal' as const } : s.modules;
-  return { ...s, modules, weights: weights.sort(byT), meals: [...meals].sort(byT), sleep: sleep.sort((a, b) => Date.parse(a.wake) - Date.parse(b.wake)), steps: { ...s.steps, ...h.steps }, health: { ...s.health, last: new Date().toISOString() } };
+  return { ...s, modules, weights: weights.sort(byT), meals: [...meals].sort(byT), sleep: sleep.sort((a, b) => Date.parse(a.wake) - Date.parse(b.wake)), steps: { ...s.steps, ...h.steps }, health: { ...s.health, last: new Date().toISOString(), ...(h.uhr ? { uhr: true } : {}) } };
 }
 
 export async function writeWeight(w: Weight): Promise<void> {
