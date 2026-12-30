@@ -90,8 +90,10 @@ def main(apk):
     tap('Datei auswählen'); time.sleep(3); shot('01b-dateiauswahl')
     if not tap('Panelka-Einrichtung', 6, must=False):
         tap('(?i)^(show roots|navigation.*|open navigation.*)$', 3, must=False); tap('^Downloads$', 4, must=False); time.sleep(1); shot('01c-downloads'); tap('Panelka-Einrichtung', 6)
-    if find('^(Allow|Zulassen)$', 8): shot('02-mitteilungen'); tap('^(Allow|Zulassen)$')
-    else: raise SystemExit('Die App fragt nicht nach Mitteilungen')
+    # Der Dateidialog verschluckt auf dem Emulator manchmal den ersten Tipp
+    if not find('^(Allow|Zulassen)$', 15) and find('Panelka-Einrichtung', 2): print('Dateidialog noch offen, noch ein Tipp', flush=True); tap('Panelka-Einrichtung')
+    if find('^(Allow|Zulassen)$', 20): shot('02-mitteilungen'); tap('^(Allow|Zulassen)$')
+    else: shot('02-ohne-frage'); print('Sichtbar:', texts()[:40]); meldungen(); raise SystemExit('Die App fragt nicht nach Mitteilungen')
     time.sleep(2); see('Beenden'); shot('03-heute'); alive()
     n = sh(f'dumpsys alarm | grep -c "{PKG}"').strip(); print('Geplante Erinnerungen im System (Zeilen):', n); assert int(n or 0) > 0
     # Das Fastenbild: über den Zeiger öffnen, mit dem Finger vorausschauen, Quellen lesen
