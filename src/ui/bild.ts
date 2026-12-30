@@ -2,22 +2,21 @@
 // nur "so viele Fenster sind an" und eine Stimmung (Licht und Wetter) aus core/stimmung.ts.
 import { FRAG, FRAG_LICHT, VERT, VERT_LICHT } from './bild.glsl';
 import type { Stimmung } from '../core/stimmung';
-import type { Jahr } from '../core/jahr';
+import type { Jahr, Saison, Wahl } from '../core/jahr';
 
 /** Ein Paket beschreibt ein Hauptbild: wo die Platten liegen, wo die Fenster sind. Orte in Pixeln des Hauptbilds. */
 export interface Paket {
-  v: number; mitte: number; achse: number; ufer: number;
-  /** Ausschnitt fürs Handy: Mitte und Breite, Oberkante der Bühne */
-  blick: { x: number; b: number; oben: number };
-  platte: [number, number, number, number]; maske: [number, number, number, number]; licht: [number, number, number, number];
-  /** Eine Platte je Jahreszeit: Bild, Maske (Himmel, Tiefe, Glas) und der Himmel, der darauf zu sehen war */
-  platten: { id: string; datei: string; maske: string; himmel: Himmel }[]; jahr: Jahr; laternenlicht: string;
+  v: number; mitte: number; achse: number; ufer: number; einheit: number;
+  /** Ausschnitt fürs Handy: Mitte und Breite, Oberkante der Bühne, dazu ihre Höhe bei 419 Breite */
+  blick: { x: number; b: number; oben: number; hoch: number };
+  platte: Rechteck; maske: Rechteck; licht: Rechteck;
+  platten: Saison[]; jahr: Jahr; laternenlicht: string;
   /** x0, y0, x1, y1; Reihenfolge = Reihenfolge des Angehens */
-  fenster: [number, number, number, number][]; nachbarn: [number, number, number, number][];
+  fenster: Rechteck[]; nachbarn: Rechteck[];
   laternen: [number, number, number][]; mond: [number, number][];
 }
-export type Himmel = [[number, number, number], [number, number, number]];
-export interface Zustand { an: number; st: Stimmung; mond: { t: number; hell: number } | null; wach: number; mix: number; zeit: number }
+type Rechteck = [number, number, number, number];
+export interface Zustand { an: number; st: Stimmung; mond: { t: number; hell: number } | null; wach: number; wahl: Wahl; zeit: number }
 export interface Blick { x: number; oben: number; b: number }
 
 const rnd = (i: number) => { let x = Math.imul(i ^ 0x5bd1e995, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
@@ -44,16 +43,13 @@ function rauschen(n = 256): Uint8Array {
   return out;
 }
 
-export interface Platte { platte: TexImageSource; maske: TexImageSource; himmel: Himmel }
-export interface Bilder { eins: Platte; zwei?: Platte; laternen: TexImageSource }
-
 export class Maler {
   private gl: WebGL2RenderingContext; private haupt: WebGLProgram; private licht: WebGLProgram;
-  private u = new Map<string, WebGLUniformLocation | null>(); private tex: Record<string, WebGLTexture> = {};
+  private u = new Map<string, WebGLUniformLocation | null>(); private tex: Record<string, WebGLTexture> = {}; private lager = new Map<string, WebGLTexture>();
   private fbo: WebGLFramebuffer; private quad: WebGLBuffer; private inst: WebGLBuffer; private vaoH: WebGLVertexArrayObject; private vaoL: WebGLVertexArrayObject;
-  private E = { w: 1024, h: 512 }; private hi: [Himmel, Himmel];
+  private E = { w: 1024, h: 512 }; 
 
-  constructor(readonly canvas: HTMLCanvasElement, readonly p: Paket, b: Bilder) {
+  constructor(readonly canvas: HTMLCanvasElement, readonly p: Paket) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: false });
     if (!gl) throw new Error('WebGL2 fehlt'); this.gl = gl;
     this.haupt = this.prog(VERT, FRAG); this.licht = this.prog(VERT_LICHT, FRAG_LICHT);
@@ -61,8 +57,6 @@ export class Maler {
     this.vaoH = gl.createVertexArray()!; gl.bindVertexArray(this.vaoH); this.attr(this.haupt, 'p', 2, 0, 0, 0);
     this.inst = gl.createBuffer()!; this.vaoL = gl.createVertexArray()!; gl.bindVertexArray(this.vaoL); gl.bindBuffer(gl.ARRAY_BUFFER, this.quad); this.attr(this.licht, 'p', 2, 0, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.inst); this.attr(this.licht, 'ort', 4, 40, 0, 1); this.attr(this.licht, 'farbe', 4, 40, 16, 1); this.attr(this.licht, 'art', 2, 40, 32, 1); gl.bindVertexArray(null);
-    this.tex.A = this.bild(b.eins.platte); this.tex.M = this.bild(b.eins.maske); this.tex.B = b.zwei ? this.bild(b.zwei.platte) : this.tex.A; this.tex.O = b.zwei ? this.bild(b.zwei.maske) : this.tex.M; this.tex.L = this.bild(b.laternen);
-    this.hi = [b.eins.himmel, b.zwei?.himmel ?? b.eins.himmel];
     const n = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, n); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, rauschen()); gl.generateMipmap(gl.TEXTURE_2D); this.par(gl.REPEAT); this.tex.N = n;
     this.E.h = Math.round(this.E.w * p.licht[3] / p.licht[2]);
     const e = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, e); const half = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
@@ -70,6 +64,11 @@ export class Maler {
     this.par(gl.CLAMP_TO_EDGE); this.tex.E = e; this.fbo = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, e, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
+  /** Legt Bilder ab. Was nicht mehr gebraucht wird, fliegt raus: Ein Bild belegt auf dem Grafikchip rund 15 MB. */
+  hat(name: string) { return this.lager.has(name); }
+  lege(name: string, b: TexImageSource) { if (!this.lager.has(name)) this.lager.set(name, this.bild(b)); }
+  nur(namen: string[]) { for (const [n, t] of this.lager) if (!namen.includes(n)) { this.gl.deleteTexture(t); this.lager.delete(n); } }
+  bereit(w: Wahl) { return [w.a.datei, w.a.maske, w.b.datei, w.b.maske, this.p.laternenlicht].every((n) => this.lager.has(n)); }
   frei() { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
   get verloren() { return this.gl.isContextLost(); }
 
@@ -84,12 +83,13 @@ export class Maler {
   private loc(pr: WebGLProgram, n: string) { const k = (pr === this.haupt ? 'h' : 'l') + n; let l = this.u.get(k); if (l === undefined) { l = this.gl.getUniformLocation(pr, n); this.u.set(k, l); } return l; }
 
   zeichne(z: Zustand, b: Blick) {
-    const gl = this.gl, p = this.p, s = z.st; if (gl.isContextLost()) return;
+    const gl = this.gl, p = this.p, s = z.st, w = z.wahl; if (gl.isContextLost() || !this.bereit(w)) return;
+    const T = (n: string) => this.lager.get(n)!, ganzNacht = w.eigen[1] * w.mix + w.eigen[0] * (1 - w.mix); Object.assign(this.tex, { A: T(w.a.datei), M: T(w.a.maske), B: T(w.b.datei), O: T(w.b.maske), L: T(p.laternenlicht) });
     // 1. Lichter
     const L: number[] = [], add = (r: readonly number[], f: readonly [number, number, number, number, number], k: number, i: number) => L.push(r[0]!, r[1]!, r[2]!, r[3]!, f[0], f[1], f[2], f[3] * k, f[4], rnd(i * 5 + 2));
     for (let i = 0; i < Math.min(z.an, p.fenster.length); i++) add(p.fenster[i]!, lampe(i), 1, i);
     p.nachbarn.forEach((r, i) => { if (rnd(i * 41 + 9) < z.wach) add(r, lampe(i + 5000), 0.62, i + 5000); });
-    if (s.lampen > 0.01) p.laternen.forEach(([x, y, k], i) => add([x - 15, y - 15, x + 15, y + 15], [1, 0.52, 0.17, 1.15 * k * s.lampen, 2], 1, i));
+    const lk = s.lampen * (w.lampen[0] * (1 - w.mix) + w.lampen[1] * w.mix), r = p.einheit * 0.015; if (lk > 0.01) p.laternen.forEach(([x, y, k], i) => add([x - r, y - r, x + r, y + r], [1, 0.52, 0.17, 1.15 * k * lk, 2], 1, i));
     gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.viewport(0, 0, this.E.w, this.E.h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     if (L.length) {
       gl.useProgram(this.licht); gl.bindVertexArray(this.vaoL); gl.bindBuffer(gl.ARRAY_BUFFER, this.inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(L), gl.DYNAMIC_DRAW);
@@ -101,10 +101,15 @@ export class Maler {
     const H = this.haupt, W = this.canvas.width, hh = this.canvas.height; gl.viewport(0, 0, W, hh); gl.useProgram(H); gl.bindVertexArray(this.vaoH);
     ([['tA', 'A'], ['tB', 'B'], ['tM', 'M'], ['tE', 'E'], ['tN', 'N'], ['tL', 'L'], ['tO', 'O']] as const).forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, this.tex[t]!); gl.uniform1i(this.loc(H, n), i); });
     const f1 = (n: string, a: number) => gl.uniform1f(this.loc(H, n), a), f2 = (n: string, a: number, c: number) => gl.uniform2f(this.loc(H, n), a, c), f3 = (n: string, a: readonly number[]) => gl.uniform3f(this.loc(H, n), a[0]!, a[1]!, a[2]!), f4 = (n: string, a: readonly number[]) => gl.uniform4f(this.loc(H, n), a[0]!, a[1]!, a[2]!, a[3]!);
-    f4('uP', p.platte); f4('uQ', p.maske); f4('uF', p.licht); f4('uA', [p.mitte, p.achse, p.ufer, 0]); f3('uC', [b.x - b.b / 2, b.oben, b.b / W]); f2('uR', W, hh); f1('uT', z.zeit); f1('uMix', z.mix);
-    f3('uTop', s.oben); f3('uMid', s.mitte); f3('uLow', s.unten); const hi = (k: 0 | 1) => [0, 1, 2].map((i) => this.hi[0][k][i]! * (1 - z.mix) + this.hi[1][k][i]! * z.mix); f3('uPt', hi(0)); f3('uPl', hi(1)); f3('uAmb', s.land); f3('uLamp', s.lampe); f3('uGlow', s.schein);
+    f4('uP', p.platte); f4('uQ', p.maske); f4('uF', p.licht); f4('uA', [p.mitte, p.achse, p.ufer, p.einheit]); f3('uC', [b.x - b.b / 2, b.oben, b.b / W]); f2('uR', W, hh); f1('uT', z.zeit); f1('uMix', w.mix);
+    // Der gerechnete Himmel nimmt nachts die Farben des Nachtbilds an, damit oben keine Kante bleibt.
+    const nb = w.eigen[1] ? w.b : w.eigen[0] ? w.a : null, misch = (c: readonly number[], k: 0 | 1 | 2) => { const h = nb?.himmel[k], zu = Math.max(s.nebel, s.regen, s.wolken > 0.6 ? s.wolken : 0) * 0.7, m = ganzNacht * (1 - zu); return h ? c.map((v, i) => v * (1 - m) + h[i]! * m) : c; };
+    f3('uTop', misch(s.oben, 0)); f3('uMid', misch(s.mitte, 1)); f3('uLow', misch(s.unten, 2));
+    const v3 = (n: string, x: readonly number[], y: readonly number[]) => gl.uniform3fv(this.loc(H, n), [x[0]!, x[1]!, x[2]!, y[0]!, y[1]!, y[2]!]), dunkler = 1 - 0.28 * Math.max(s.regen, s.nebel * 0.6);
+    v3('uPt', w.a.himmel[0]!, w.b.himmel[0]!); v3('uPl', w.a.himmel.at(-1)!, w.b.himmel.at(-1)!); f2('uEig', w.eigen[0], w.eigen[1]);
+    const amb = (e: number) => (e ? [dunkler, dunkler, dunkler] : s.land), lp = (l: number) => (l ? s.lampe : [0, 0, 0]); v3('uAmb', amb(w.eigen[0]), amb(w.eigen[1])); v3('uLamp', lp(w.lampen[0]), lp(w.lampen[1])); f3('uGlow', s.schein);
     const mo = z.mond ? this.bahn(z.mond.t) : [0, -9999]; f4('uMo', [mo[0]!, mo[1]!, z.mond ? Math.max(0.06, z.mond.t) : 0, z.mond ? z.mond.hell : 0]);
-    f4('uW1', [s.wolken, s.nebel, s.regen, s.schnee]); f4('uW2', [s.wind, s.sterne, s.nass, s.dunst]); f3('uCl', s.wolkeHell); f3('uCd', s.wolkeDunkel); f4('uS', s.sonne); f2('uFen', s.fenster, s.glanz); f1('uGrain', s.korn); f1('uBlitz', s.blitz);
+    f4('uW1', [s.wolken, s.nebel, s.regen, s.schnee]); f4('uW2', [s.wind, s.sterne, s.nass, s.dunst]); f3('uCl', s.wolkeHell); f3('uCd', s.wolkeDunkel); f4('uS', s.sonne); f2('uFen', s.fenster, s.glanz); f1('uGrain', s.korn); f1('uBlitz', s.blitz); f1('uLook', s.look);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 

@@ -41,15 +41,16 @@ def find(pat, wait=12, last=False):
                 if x2 > x1 and y2 > y1: return (x1 + x2) // 2, (y1 + y2) // 2
         if time.time() > end: return None
         time.sleep(0.7)
+def meldungen(): print('Meldungen der App:', *[l[-300:] for l in adb('logcat', '-d', '-s', 'Capacitor/Console', 'chromium').splitlines() if re.search(' [WE] ', l)][-25:], sep='\n')
 def tap(pat, wait=12, must=True, last=False):
     p = find(pat, wait, last)
     if not p:
         shot('fehlt-' + re.sub(r'\W+', '', pat)[:20]); print('Sichtbar:', texts()[:60])
-        if must: raise SystemExit(f'Nicht gefunden: {pat}')
+        if must: meldungen(); raise SystemExit(f'Nicht gefunden: {pat}')
         return False
     sh(f'input tap {p[0]} {p[1]}'); time.sleep(1.2); return True
 def see(pat, wait=12):
-    if not find(pat, wait): shot('fehlt-' + re.sub(r'\W+', '', pat)[:20]); print('Sichtbar:', texts()[:60]); raise SystemExit(f'Nicht zu sehen: {pat}')
+    if not find(pat, wait): shot('fehlt-' + re.sub(r'\W+', '', pat)[:20]); print('Sichtbar:', texts()[:60]); meldungen(); raise SystemExit(f'Nicht zu sehen: {pat}')
     print('ok', pat, flush=True)
 def alive():
     crash = adb('logcat', '-d', '-b', 'crash')

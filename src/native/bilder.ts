@@ -24,7 +24,7 @@ export async function ladeAlbum(): Promise<Album | null> {
     if (!native) return null;
     const l = await liste(), p = l?.dateien['paket.json']; if (!l || !p) return null;
     const paket = JSON.parse(new TextDecoder().decode(bytes(await lies(ort('paket.json', p), false)))) as Paket;
-    return paket.v === 1 ? { paket, bild: async (d) => { const s = l.dateien[d]; if (!s) throw new Error(`${d} fehlt`); return bitmap(new Blob([bytes(await lies(ort(d, s), false))])); } } : null;
+    return paket.v === 2 ? { paket, bild: async (d) => { const s = l.dateien[d]; if (!s) throw new Error(`${d} fehlt`); return bitmap(new Blob([bytes(await lies(ort(d, s), false))])); } } : null;
   } catch { return null; }
 }
 

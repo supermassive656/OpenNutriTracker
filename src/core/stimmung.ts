@@ -6,7 +6,7 @@ import { hex, isMorning, mix, sunElevation } from './sun';
 export interface Wetter { wolken: number; nebel: number; regen: number; schnee: number; wind: number; dunst: number }
 export interface Stimmung extends Wetter {
   oben: C; mitte: C; unten: C; land: C; lampe: C; schein: C; sonne: [number, number, number, number]; wolkeHell: C; wolkeDunkel: C;
-  sterne: number; nass: number; lampen: number; fenster: number; glanz: number; korn: number; blitz: number; elev: number; dunkel: number;
+  sterne: number; nass: number; lampen: number; fenster: number; glanz: number; korn: number; blitz: number; look: number; elev: number; dunkel: number;
 }
 export const KLAR: Wetter = { wolken: 0, nebel: 0, regen: 0, schnee: 0, wind: 0.15, dunst: 0.1 };
 
@@ -43,7 +43,7 @@ export function stimmung(d: Date, w: Wetter, elev = sunElevation(d), frueh = isM
     wolkeHell: mix(mix([0.030, 0.042, 0.060], mix(mal(warm, 0.75), [0.95, 0.95, 0.96], sm(2, 12, elev)), sm(-9, 0, elev)), mal(grau, 1.35), zu * 0.75),
     wolkeDunkel: mix(mix([0.006, 0.009, 0.014], mix([0.12, 0.13, 0.19], [0.42, 0.47, 0.54], sm(0, 12, elev)), sm(-10, 0, elev)), mal(grau, 0.72), zu * 0.75),
     sterne: (1 - sm(-12, -5.5, elev)) * (1 - w.nebel) * (1 - w.regen) * (1 - 0.5 * w.dunst),
-    fenster: 0.70 + 0.28 * nacht, glanz: 0.05 + 0.95 * nacht * (1 + w.nebel * 0.9 + w.regen * 0.35), korn: 0.022 + 0.010 * nacht, blitz: 0,
+    fenster: 0.70 + 0.28 * nacht, glanz: 0.05 + 0.95 * nacht * (1 + w.nebel * 0.9 + w.regen * 0.35), korn: 0.022 + 0.010 * nacht, blitz: 0, look: 1,
   };
 }
 

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { KLAR, stimmung } from '../src/core/stimmung';
 import { wach, wetter } from '../src/core/wetter';
-import { jahreszeit } from '../src/core/jahr';
-import type { Jahr } from '../src/core/jahr';
+import { jahreszeit, nachtanteil, wahl } from '../src/core/jahr';
+import type { Jahr, Saison } from '../src/core/jahr';
 import { fenster } from '../src/core/trend';
 import { defaults } from '../src/core/state';
 import type { State } from '../src/core/state';
@@ -69,6 +69,17 @@ describe('Jahreszeiten', () => {
     expect(jahreszeit(J, new Date('2027-05-10T12:00:00')).mix).toBe(0); expect(jahreszeit(J, new Date('2027-05-26T12:00:00'))).toMatchObject({ a: 'fruehling', b: 'sommer' }); expect(jahreszeit(J, new Date('2027-05-26T12:00:00')).mix).toBeCloseTo(0.5, 5); expect(jahreszeit(J, new Date('2027-05-31T12:00:00')).mix).toBeGreaterThan(0.9); expect(jahreszeit(J, new Date('2027-06-01T12:00:00'))).toMatchObject({ a: 'sommer', mix: 0 });
   });
   it('mit nur einem Bild gilt es das ganze Jahr', () => expect(jahreszeit([['schnee', '01-01']], new Date('2027-08-08T12:00:00'))).toEqual({ a: 'schnee', b: 'schnee', mix: 0 }));
+});
+
+describe('Tagbild und Nachtbild', () => {
+  const bild = (datei: string) => ({ datei, maske: `${datei}-m`, himmel: [] }), J: Jahr = [['winter', '12-01'], ['sommer', '06-01']], P: Saison[] = [{ id: 'winter', tag: bild('wt'), nacht: bild('wn') }, { id: 'sommer', tag: bild('st') }];
+  const w = (tag: string, elev: number) => { const x = wahl(P, J, new Date(`${tag}T12:00:00`), elev); return { ...x, a: x.a.datei, b: x.b.datei }; };
+  it('der Übergang läuft mit der Sonne, ohne Sprung', () => { expect(nachtanteil(10)).toBe(0); expect(nachtanteil(-1.5)).toBe(0); expect(nachtanteil(-8)).toBe(1); expect(nachtanteil(-40)).toBe(1); for (let e = 5; e > -12; e -= 0.1) expect(Math.abs(nachtanteil(e) - nachtanteil(e - 0.1))).toBeLessThan(0.03); });
+  it('am Tag das Tagbild, in der Dämmerung beide, nachts das Nachtbild', () => {
+    expect(w('2027-01-10', 12)).toEqual({ a: 'wt', b: 'wt', mix: 0, eigen: [0, 0], lampen: [0, 0] }); expect(w('2027-01-10', -4.75)).toEqual({ a: 'wt', b: 'wn', mix: 0.5, eigen: [0, 1], lampen: [0, 0] }); expect(w('2027-01-10', -20)).toEqual({ a: 'wn', b: 'wn', mix: 0, eigen: [1, 1], lampen: [0, 0] });
+  });
+  it('ohne Nachtbild wird die Nacht aus dem Tagbild gerechnet, samt Laternen', () => { for (const e of [12, -4, -20]) expect(w('2027-07-10', e)).toEqual({ a: 'st', b: 'st', mix: 0, eigen: [0, 0], lampen: [1, 1] }); });
+  it('Wechsel der Jahreszeit nachts: Nachtbild und gerechnete Nacht überblenden', () => { const x = w('2027-05-26', -20); expect(x).toMatchObject({ a: 'wn', b: 'st', eigen: [1, 0], lampen: [0, 1] }); expect(x.mix).toBeCloseTo(0.5, 5); });
 });
 
 describe('Bilder aus dem privaten Repo', () => {

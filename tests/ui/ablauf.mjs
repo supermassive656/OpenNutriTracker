@@ -2,6 +2,7 @@
 import { chromium } from '@playwright/test';
 import { preview } from 'vite';
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { probepaket } from './probepaket.mjs';
 const server = await preview({ preview: { port: 5198 }, logLevel: 'error' });
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--lang=de-DE', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'], env: { ...process.env, LANGUAGE: 'de' } });
@@ -117,7 +118,8 @@ ok('Muster: gefunden, mit Bild belegt, eigene Charts gebaut und gemerkt, Karte f
 
 // Das Haus als Foto: Bilder da -> Foto, Bild kaputt -> gezeichnetes Haus
 {
-  const paket = await probepaket(page), foto = async (kaputt) => {
+  const paket = await probepaket(page); if (process.env.PROBEBILDER) { mkdirSync(process.env.PROBEBILDER, { recursive: true }); for (const [n, d] of Object.entries(paket)) writeFileSync(`${process.env.PROBEBILDER}/${n}`, Buffer.from(d, 'base64')); }
+  const foto = async (kaputt) => {
     const p = await ctx.newPage(), typ = { json: 'application/json', jpg: 'image/jpeg', png: 'image/png' }; if (!kaputt) p.on('pageerror', (e) => errors.push(e.message));
     await p.route((u) => u.pathname === '/', async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()).replace('<head>', '<head><meta name="bilder" content="/bilder/">') }); });
     await p.route('**/bilder/*', (r) => { const n = new URL(r.request().url()).pathname.split('/').pop(); return kaputt && n.endsWith('.jpg') ? r.fulfill({ status: 404 }) : r.fulfill({ body: Buffer.from(paket[n], 'base64'), contentType: typ[n.split('.').pop()] }); });

@@ -34,6 +34,9 @@ jobs:
         run: npm run build
       - name: Einen Tag durchklicken
         run: node tests/ui/ablauf.mjs
+        env: { PROBEBILDER: probebilder }
+      - uses: actions/upload-artifact@v6
+        with: { name: probebilder, path: probebilder, retention-days: 3 }
       - run: npx cap sync android
       - uses: gradle/actions/setup-gradle@v5
       - name: App-Datei bauen
@@ -70,13 +73,15 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with: { name: panelka, path: out }
+      - uses: actions/download-artifact@v7
+        with: { name: probebilder, path: probe/bilder }
       - name: Beschleunigung für den Emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Probezweig für den Abgleich
         run: |
-          mkdir probe && cd probe && git init -q -b proben-abgleich && git config user.name bot && git config user.email bot@users.noreply.github.com && mkdir claude
+          cd probe && git init -q -b proben-abgleich && git config user.name bot && git config user.email bot@users.noreply.github.com && mkdir claude
           echo '{"post":[{"id":"p1","at":"2026-12-30T05:00:00+01:00","text":"Probe: Abendessen eine Viertelstunde früher.","patch":{"plan":{"dinner":"17:45"}}}]}' > claude/post.json
           git add -A && git commit -qm "Probe" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" proben-abgleich
       - name: Auf einem Android-Handy ausprobieren
