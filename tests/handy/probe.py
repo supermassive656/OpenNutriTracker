@@ -56,7 +56,7 @@ def setup():
     w = [{'t': iso(today - dt.timedelta(days=30 - i), 6), 'kg': round(93 - i * .09 + (.4 if i % 3 else -.3), 1), 'src': 'import'} for i in range(0, 30, 2)]
     return {'profile': {'height': 180, 'birthYear': 1985, 'male': True, 'startKg': 95, 'startDay': str(today - dt.timedelta(days=40)), 'goalKg': 80},
             'plan': {'wake': {'now': '06:00', 'goal': '06:00', 'since': str(today), 'from': '06:00'}, 'screensOff': '04:30'}, 'weights': w,
-            'fasts': [{'start': (dt.datetime.utcnow() - dt.timedelta(hours=9, minutes=41)).isoformat(timespec='seconds') + 'Z', 'goal': 16}]}
+            'fasts': [{'start': (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=9, minutes=41)).isoformat(timespec='seconds'), 'goal': 16}]}
 code = lambda o: 'panelka1:' + base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
 
 def prepare():
@@ -69,7 +69,8 @@ def main(apk):
     launch(); time.sleep(3); see('Datei auswählen', 40); shot('01-start')
     share(code(setup()))
     if find('^(Allow|Zulassen)$', 8): shot('02-mitteilungen'); tap('^(Allow|Zulassen)$')
-    time.sleep(1); see('Beenden'); shot('03-heute'); alive()
+    else: raise SystemExit('Die App fragt nicht nach Mitteilungen')
+    time.sleep(2); see('Beenden'); shot('03-heute'); alive()
     n = sh(f'dumpsys alarm | grep -c "{PKG}"').strip(); print('Geplante Erinnerungen im System (Zeilen):', n); assert int(n or 0) > 0
     for i, t in enumerate(['Gewicht', 'Essen', 'Schlaf', 'Mehr']): tap(f'^{t}$'); shot(f'1{i}-{t.lower()}')
     # Von Hand wiegen, dann hart beenden: Der Wert muss danach noch da sein.

@@ -4,15 +4,15 @@ import { Capacitor } from '@capacitor/core';
 import './ui/app.css';
 import { AppView } from './ui/app';
 import { importAny, open, pause, resume, say, setClock, sheet, start, state, tab, tick } from './app/store';
-import { appReady } from './native/updates';
+import { appReady, applyUpdate } from './native/updates';
 import { Geraet, msg, native } from './native/env';
 
 const q = new URLSearchParams(location.search);
 if (q.get('t')) setClock(q.get('t')!); // nur für Vorschau und Tests
 
-void start().then(() => {
+appReady();
+void applyUpdate().then((reloading) => (reloading ? new Promise<void>(() => {}) : start())).then(() => {
   render(<AppView />, document.getElementById('app')!);
-  appReady();
   setInterval(tick, 1000);
   if (state.value.ready) resume();
 });

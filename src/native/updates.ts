@@ -1,5 +1,5 @@
 // Neue Versionen kommen direkt aus dem GitHub-Release des Projekts.
-// Oberfläche: wird im Hintergrund geladen und beim nächsten Verlassen der App aktiv.
+// Oberfläche: wird im Hintergrund geladen und beim nächsten Start aktiv, nie mitten in einer Eingabe.
 // Android-Teil: braucht eine neue APK, darauf weist die App nur hin.
 import { App } from '@capacitor/app';
 import { CapacitorHttp } from '@capacitor/core';
@@ -23,7 +23,10 @@ export function newer(a: string, b: string): boolean {
   return false;
 }
 
-let done = '';
+const KEY = 'neue-version';
+interface Pending { id: string; version: string }
+let pending: Pending | null = null;
+
 export async function checkUpdate(): Promise<UpdateState> {
   if (!native || !REPO_URL) return { kind: 'aktuell' };
   try {
@@ -33,16 +36,24 @@ export async function checkUpdate(): Promise<UpdateState> {
     const shell = Math.floor(Number((await App.getInfo()).build) / 100_000) || 1;
     if (l.native > shell) return { kind: 'apk', version: l.version, url: l.apk, notes: l.notes ?? '' };
     if (!newer(l.version, VERSION)) return { kind: 'aktuell' };
-    if (done !== l.version) {
+    if (pending?.version !== l.version) {
       const have = (await CapacitorUpdater.list()).bundles.find((b) => b.version === l.version && (b.status === 'success' || b.status === 'pending'));
       const b = have ?? (await CapacitorUpdater.download({ url: `${l.web}?v=${l.version}`, version: l.version, checksum: l.sha256 }));
-      await CapacitorUpdater.next({ id: b.id });
-      done = l.version;
+      pending = { id: b.id, version: l.version };
+      localStorage.setItem(KEY, JSON.stringify(pending));
     }
     return { kind: 'bereit', version: l.version, notes: l.notes ?? '' };
   } catch (e) { return { kind: 'fehler', text: e instanceof Error ? e.message : 'Keine Verbindung.' }; }
 }
-/** Sofort neu starten statt auf das nächste Verlassen zu warten. */
-export async function applyUpdate(): Promise<void> {
-  if (native) await CapacitorUpdater.reload();
+
+/** Wechselt auf die geladene Version und lädt neu. Ein Versuch je Fund, damit nichts im Kreis läuft. */
+export async function applyUpdate(): Promise<boolean> {
+  if (!native) return false;
+  try {
+    const p = pending ?? (JSON.parse(localStorage.getItem(KEY) ?? 'null') as Pending | null);
+    localStorage.removeItem(KEY); pending = null;
+    if (!p || !newer(p.version, VERSION)) return false;
+    await CapacitorUpdater.set({ id: p.id });
+    return true;
+  } catch { return false; }
 }

@@ -1,7 +1,8 @@
 // Was ist jetzt dran? Immer genau eine Sache.
 import type { Exercise, Meal, Plan, State } from './state';
-import { DAY_START_MIN, addDays, atDay, clock, dayKey, fmtDur, fmtHm, hm, minOfDay, weekday, MIN } from './time';
+import { addDays, atDay, clock, dayKey, fmtDur, fmtHm, hm, minOfDay, weekday, MIN } from './time';
 import { fastState } from './fast';
+import { wokeAt } from './sleep';
 
 export type StepId =
   | 'nacht' | 'auf' | 'waage' | 'raus' | 'warten' | 'essen' | 'snack' | 'abend'
@@ -17,6 +18,7 @@ export interface Step {
   skip?: boolean;         // "Heute nicht" anbieten
   exercise?: Exercise;
   next?: { at: string; what: string };
+  woke?: string;          // von der Uhr gemessen
 }
 
 const wakeTol = 20; // Minuten Kulanz
@@ -86,19 +88,21 @@ export function nextStep(s: State, now: Date): Step {
   // --- Nacht -------------------------------------------------------------
   const off = screensOffAt(p, day).getTime();
   const wakeAt = T(p.wake.now);
-  const early = !marks.up && t < wakeAt - 90 * MIN && minOfDay(now) < 1440 - DAY_START_MIN;
-  if (s.modules.schlaf && (t >= off || (early && now.getHours() < 9))) {
+  // Früh am Morgen, lange vor dem Aufstehziel: Es ist noch Nacht, aber wer auf ist, darf auf sein.
+  const early = !marks.up && t < wakeAt - 90 * MIN && now.getHours() >= 5 && now.getHours() < 8;
+  if (s.modules.schlaf && (t >= off || early)) {
     const target = t >= off ? atDay(addDays(day, 1), p.wake.now) : new Date(wakeAt);
     return {
       id: 'nacht', key: 'nacht', title: 'Bildschirm aus.',
       sub: `Wecker auf ${clock(target)}. Alles andere hat Zeit bis dahin.`,
-      cta: 'Wecker stellen', alt: 'Kopf leeren',
+      cta: 'Wecker stellen', alt: early ? 'Ich bin auf' : 'Kopf leeren',
     };
   }
 
   // --- Morgen ------------------------------------------------------------
   if (s.modules.schlaf && !marks.up && !ate && !skipped('auf') && t < wakeAt + 6 * 60 * MIN) {
-    return mk({ id: 'auf', title: 'Aufstehen', sub: t < wakeAt ? `Ziel ist ${p.wake.now}. Früher ist auch gut.` : `Ziel war ${p.wake.now}. Zählt trotzdem.`, cta: 'Ich bin auf' });
+    const woke = wokeAt(s.sleep, day), seen = woke && Date.parse(woke) < t - 10 * MIN ? woke : undefined;
+    return mk({ id: 'auf', title: 'Aufstehen', sub: t < wakeAt ? `Ziel ist ${p.wake.now}. Früher ist auch gut.` : `Ziel war ${p.wake.now}. Zählt trotzdem.`, cta: 'Ich bin auf', woke: seen, alt: seen && `Auf seit ${clock(seen)}` });
   }
   const weighed = s.weights.some((w) => dayKey(w.t) === day);
   if (s.modules.waage && !weighed && !ate && !skipped('waage') && t < T(p.eatFrom) + 120 * MIN) {

@@ -29,8 +29,7 @@ export function Gewicht() {
       <WeightChart pts={pts} line={line.value} today={day} days={days} goal={p.goalKg} />
     </Platte>
     <Platte title="Das Haus" side={`${done} von ${h.floors} Etagen`}>
-      <p>{h.lit >= h.floors * WINDOWS ? 'Alle Fenster sind an.' : <>Noch <b>{int(Math.max(10, Math.ceil((tr.kg - next) * 100) * 10))} Gramm</b> im Trend bis zum nächsten Fenster.</>}</p>
-      {p.restart && <p class="leer">Die nächste Messung wird der Start: unterste Etage, alles dunkel.</p>}
+      <p>{p.restart ? 'Die nächste Messung wird der Start: unterste Etage, alles dunkel. Von dort geht jedes Achtelkilo ein Fenster an.' : h.lit >= h.floors * WINDOWS ? 'Alle Fenster sind an.' : <>Noch <b>{int(Math.max(10, Math.ceil((tr.kg - next) * 100) * 10))} Gramm</b> im Trend bis zum nächsten Fenster.</>}</p>
       {steps.map((e) => <div class="zeile" key={e.t}><span class="zt"><b>{kg(e.kg)} kg</b><small>{e.t}</small></span><span class="zw">{tr.kg <= e.kg ? 'geschafft' : `noch ${kg(tr.kg - e.kg)}`}</span>{tr.kg <= e.kg && <Icon n="haken" s={20} />}</div>)}
       {o?.when && <p class="leer" style="margin-top:8px">Bleibt das Tempo so, ist das Ziel etwa im {fmtMonth(o.when)} erreicht.</p>}
     </Platte>

@@ -20,9 +20,9 @@ export function WeightChart({ pts, line, today, days, goal }: { pts: DayWeight[]
   const L = 34, R = W - 6, T = 10, B = 188, H = 214;
   const p = pts.filter((q) => q.day >= start);
   // Wo wochenlang nichts gemessen wurde, gibt es auch keinen Trend zu zeigen.
-  const near = (d: string) => pts.some((q) => Math.abs(daysBetween(q.day, d)) <= 9);
+  const near = (d: string) => { let a = '', b = ''; for (const q of pts) { if (q.day <= d) a = q.day; if (q.day >= d) { b = q.day; break; } } return a && b ? daysBetween(a, b) <= 14 : !!a && daysBetween(a, today) <= 3; };
   const tr = line.filter((q) => q.day >= start && near(q.day));
-  const all = [...p, ...tr].map((q) => q.kg), lo0 = Math.min(...all), hi0 = Math.max(...all), pad = Math.max(0.4, (3 - (hi0 - lo0)) / 2);
+  const all = [...p, ...tr, ...(p.length || tr.length ? [] : pts.slice(-1))].map((q) => q.kg), lo0 = Math.min(...all), hi0 = Math.max(...all), pad = Math.max(0.4, (3 - (hi0 - lo0)) / 2);
   const lo = lo0 - pad, hi = hi0 + pad, step = [0.5, 1, 2, 5, 10].find((s) => (hi - lo) / s <= 4.5) ?? 20;
   const x = (d: string) => L + ((daysBetween(start, d) + 0.5) / n) * (R - L), y = (v: number) => B - ((v - lo) / (hi - lo)) * (B - T);
   const { i, on } = usePick(n, L, R), day = i == null ? null : addDays(start, i);

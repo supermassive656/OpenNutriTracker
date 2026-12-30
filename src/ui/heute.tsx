@@ -39,9 +39,9 @@ export async function wecker(label = 'Aufstehen') {
 function act(step: Step, which: 'cta' | 'alt') {
   const alt = which === 'alt';
   switch (step.id) {
-    case 'nacht': if (alt) open('notiz', 'notiz'); else { markOff(); void wecker(); } return;
+    case 'nacht': if (alt && step.alt === 'Ich bin auf') markUp(); else if (alt) open('notiz', 'notiz'); else { markOff(); void wecker(); } return;
     case 'schirm': if (alt) open('notiz', 'notiz'); else void wecker(); return;
-    case 'auf': markUp(); return;
+    case 'auf': markUp(alt && step.woke ? new Date(step.woke) : undefined); return;
     case 'waage': open('wiegen'); return;
     case 'raus': markOut(); return;
     case 'essen': case 'snack': case 'abend': open('essen', { step: step.id }); return;
@@ -88,7 +88,8 @@ function Fenster() {
   const cells: { v: string; l: string; go: () => void }[] = [];
   if (s.modules.waage) {
     const old = pts.length ? trendAt(addDays(day, -7), pts) : null, d = tr && old && pts[0]!.day <= addDays(day, -6) ? tr.kg - old.kg : null;
-    cells.push({ v: tr ? `${kg(tr.kg)} kg` : '–', l: d == null ? 'Gewicht' : `${d > 0 ? '+' : d < 0 ? '−' : ''}${kg(Math.abs(d))} in 7 Tagen`, go: () => { tab.value = 'gewicht'; } });
+    const last = pts[pts.length - 1], alt = last && last.day < addDays(day, -7);
+    cells.push({ v: tr ? `${kg(tr.kg)} kg` : '–', l: alt ? `am ${fmtDate(last.day)}` : d == null ? 'Gewicht' : `${d > 0 ? '+' : d < 0 ? '−' : ''}${kg(Math.abs(d))} in 7 Tagen`, go: () => { tab.value = 'gewicht'; } });
   }
   if (s.modules.essen === 'kcal') {
     const k = intakeByDay(s.meals).get(day) ?? 0, ziel = s.plan.kcal ?? targetFor(estimateBurn(s, day).kcal, s.plan.pace, s.profile.male).kcal;
@@ -101,7 +102,7 @@ function Fenster() {
 }
 
 const Post = () => <>{letters.value.map((l) => <section class="platte" key={l.id} aria-label="Nachricht von Claude">
-  <header><h2>Von Claude</h2><span class="seite">{fmtDate(dayKey(l.at || now.value))}</span></header>
+  <header><h2>{l.id.startsWith('neu-') ? 'Neu in der App' : 'Von Claude'}</h2><span class="seite">{fmtDate(dayKey(l.at || now.value))}</span></header>
   <p class="text">{l.text}</p>
   <div class="reihe" style="margin-top:14px">{l.patch ? <><Btn art="licht" onClick={() => letterDone(l, true)}>Übernehmen</Btn><Btn art="leise" onClick={() => letterDone(l, false)}>Lieber nicht</Btn></> : <Btn onClick={() => letterDone(l, false)}>Gelesen</Btn>}</div>
 </section>)}</>;

@@ -6,16 +6,17 @@ import { MIN, addDays, clock, dayKey, fmtDur, kg } from '../core/time';
 import { daily, house, trendAt, trendLine } from '../core/trend';
 import { endFast, running, startFast, guessStart } from '../core/fast';
 import { advanceWake } from '../core/plan';
-import { nights, sleepFromMarks } from '../core/sleep';
+import { fillUps, nights, sleepFromMarks } from '../core/sleep';
 import { applyPatch, readPatch } from '../core/bridge';
 import { addMeals, parseFddb } from '../core/fddb';
 import type { Letter } from '../core/sync';
 import { SyncError, letters as fetchLetters, push } from '../core/sync';
 import { load, save, dropPhoto } from '../native/storage';
 import { mergeHealth, pullHealth, writeWeight } from '../native/health';
-import { reschedule } from '../native/notify';
+import { notifyAllowed, reschedule } from '../native/notify';
 import type { UpdateState } from '../native/updates';
-import { checkUpdate } from '../native/updates';
+import { VERSION, applyUpdate, checkUpdate } from '../native/updates';
+import NEU from '../../NEU.md?raw';
 import { Geraet, msg, native } from '../native/env';
 import { fastState } from '../core/fast';
 
@@ -58,7 +59,7 @@ export const flash = signal<{ from: number; to: number } | null>(null); // frisc
 
 let saveT: ReturnType<typeof setTimeout> | undefined, syncT: ReturnType<typeof setTimeout> | undefined, planT: ReturnType<typeof setTimeout> | undefined;
 
-function flush() { clearTimeout(saveT); saveT = undefined; return save(state.value).catch((e) => say(`Speichern hat nicht geklappt: ${msg(e)}`)); }
+function flush() { clearTimeout(saveT); saveT = undefined; if (__DEMO__) return Promise.resolve(); return save(state.value).catch((e) => say(`Speichern hat nicht geklappt: ${msg(e)}`)); }
 
 export function set(fn: (s: State) => State, o: { quiet?: boolean } = {}) {
   const next = fn(state.value);
@@ -189,11 +190,15 @@ export const removeNote = (id: string) => setUndo((s) => ({ ...s, notes: s.notes
 export const addTraining = (x: Training) => setUndo((s) => ({ ...s, training: [...s.training, x] }), 'Training eingetragen.');
 export const setPlan = (p: Partial<Plan>) => set((s) => ({ ...s, plan: { ...s.plan, ...p } }));
 
+/** Beim allerersten Mal nach Mitteilungen fragen, danach die Erinnerungen planen. */
+export function askReminders() { void notifyAllowed(true).then(afterwards).catch(() => undefined); }
+
 // --- Einlesen ----------------------------------------------------------
 export function applySetup(text: string): string {
   const before = state.value, next = applyPatch(before, readPatch(text), today.value);
   next.ready = true;
   set(() => next);
+  if (!before.ready) askReminders();
   const d = { m: next.weights.length - before.weights.length, n: next.sleep.length - before.sleep.length };
   const got = [d.m > 0 && `${d.m} Messungen`, d.n > 0 && `${d.n} Nächte`].filter(Boolean).join(' und ');
   return got ? `Übernommen, mit ${got}.` : 'Übernommen.';
@@ -222,7 +227,7 @@ export async function doSync(o: { loud?: boolean } = {}): Promise<boolean> {
     await push({ repo, token }, state.value, nowDate());
     const box = await fetchLetters({ repo, token });
     batch(() => {
-      letters.value = box.filter((l) => !state.value.sync.seen.includes(l.id));
+      letters.value = [...letters.value.filter((l) => l.id.startsWith('neu-')), ...box.filter((l) => !state.value.sync.seen.includes(l.id))];
       set((s) => ({ ...s, sync: { ...s.sync, last: nowDate().toISOString(), error: undefined } }), { quiet: true });
     });
     if (o.loud) say('Abgeglichen.');
@@ -250,7 +255,13 @@ export async function doHealth(force = false): Promise<string> {
   healthAt = Date.now();
   try {
     const h = await pullHealth(nowDate()), before = state.value;
-    set((s) => mergeHealth(s, h), { quiet: !force });
+    set((s) => {
+      const n = mergeHealth(s, h);
+      n.marks = fillUps(n.sleep, n.marks, today.value, n.plan.wake.since);
+      n.plan = advanceWake(n.plan, n.marks, addDays(today.value, -1));
+      return n;
+    }, { quiet: !force });
+    if (state.value.plan.wake.now !== before.plan.wake.now) say(`Stufe geschafft. Jetzt ist ${state.value.plan.wake.now} dran.`);
     const n = state.value.sleep.length - before.sleep.length;
     return h.from.length ? `Gelesen: ${h.sleep.length} Nächte, ${Object.keys(h.steps).length} Tage Schritte${h.meals.length ? `, ${h.meals.length} Mahlzeiten` : ''}.${n > 0 ? '' : ' Nichts Neues.'}` : 'Health Connect gibt noch nichts frei.';
   } catch (e) { return msg(e); }
@@ -264,9 +275,24 @@ export async function doUpdate(force = false) {
   if (u.kind !== 'fehler' || force) updateInfo.value = u;
 }
 
+declare const __DEMO__: boolean;
 export async function start(): Promise<void> {
-  const raw = await load();
+  const raw = __DEMO__ ? (await import('../../tests/ui/demo')).demo(nowDate(), { kcal: true, days: 60, startKg: 101, goalKg: 83 }) : await load();
   batch(() => { if (raw) state.value = hydrate(raw, today.value); loaded.value = true; });
+  if (__DEMO__) say('Vorschau mit ausgedachten Zahlen.');
 }
-export function resume() { tick(); void doHealth(); if (state.value.sync.token && Date.now() - Date.parse(state.value.sync.last ?? '1970-01-01') > 30 * MIN) void doSync(); void doUpdate(); afterwards(); }
-export function pause() { if (saveT) void flush(); if (syncT && state.value.sync.token) { syncT = undefined; void doSync(); } }
+let leftAt = Date.now();
+/** Nach einem Update liegt eine Notiz auf "Heute", was sich geändert hat. */
+function whatsNew() {
+  const id = `neu-${VERSION}`, seen = state.value.sync.seen;
+  if (!native || seen.includes(id)) return;
+  if (seen.some((x) => x.startsWith('neu-'))) letters.value = [{ id, at: nowDate().toISOString(), text: NEU.trim() }, ...letters.value.filter((l) => l.id !== id)];
+  else set((s) => ({ ...s, sync: { ...s.sync, seen: [...s.sync.seen, id] } }), { quiet: true });
+}
+export function resume() {
+  // Nach einer längeren Pause ist der richtige Moment für eine neue Version.
+  if (updateInfo.value.kind === 'bereit' && !sheet.value && Date.now() - leftAt > 5 * MIN) { void applyUpdate(); return; }
+  tick(); whatsNew(); void doHealth(); if (state.value.sync.token && Date.now() - Date.parse(state.value.sync.last ?? '1970-01-01') > 30 * MIN) void doSync(); void doUpdate(); afterwards(); }
+export function pause() {
+  leftAt = Date.now();
+  if (saveT) void flush(); if (syncT && state.value.sync.token) { syncT = undefined; void doSync(); } }

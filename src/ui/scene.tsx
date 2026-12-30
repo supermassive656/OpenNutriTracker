@@ -9,7 +9,7 @@ import { WINDOWS } from '../core/trend';
 import type { C, Sky } from '../core/sun';
 import { css, hex, mix } from '../core/sun';
 
-const W = 412, H = 500, SEA = 424, BASE = 420, PLINTH = 9, X0 = 252, TW = 112;
+const W = 412, H = 500, SEA = 424, BASE = 420, PLINTH = 9, X0 = 246, TW = 112;
 
 /** Zufall, der immer gleich ausfällt: Das Haus sieht jeden Tag gleich aus. */
 const rnd = (i: number) => { let x = Math.imul(i ^ 0x5bd1e995, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
@@ -119,7 +119,7 @@ export function Szene({ h, sky, hour, body, label, fresh = -1 }: Props) {
         <rect x={X0 + 51} y={BASE - PLINTH + 2} width="10" height={PLINTH - 2} fill="#f6c052" />
       </g>
 
-      <g fill={tree}>{[[234, 12], [243, 8], [388, 12], [400, 9], [112, 8]].map(([x, r], i) => <path key={i} d={`M${x! - r!} ${BASE}a${r} ${r! * 1.15} 0 0 1 ${2 * r!} 0z`} />)}</g>
+      <g fill={tree}>{[[234, 12], [243, 8], [112, 8]].map(([x, r], i) => <path key={i} d={`M${x! - r!} ${BASE}a${r} ${r! * 1.15} 0 0 1 ${2 * r!} 0z`} />)}</g>
       <rect x="104" y={BASE - 1} width={W} height="7" fill={land} />
       <path d={`M40 ${BASE - 2}h70M40 ${BASE - 2}v10M54 ${BASE}v8M68 ${BASE}v8M82 ${BASE}v8M96 ${BASE}v8`} stroke={land} stroke-width="2.4" fill="none" />
       <path d={`M47 ${BASE - 3}v-9M75 ${BASE - 3}v-9M103 ${BASE - 3}v-9`} stroke={land} stroke-width="1.2" />
@@ -133,9 +133,9 @@ export function Szene({ h, sky, hour, body, label, fresh = -1 }: Props) {
         <path class="welle zwei" d={waves[1]} stroke={night > 0.5 ? '#9fc0cf' : '#fff'} stroke-width="1.3" opacity={night > 0.5 ? 0.12 : 0.28} />
       </g>
       {label && <g fill={ink} font-size="12.5" font-weight="600" class="marke">
-        <path d={`M${X0 + TW + 11} ${roof}h6${showLevel ? `M${X0 + TW + 11} ${levelY}h6` : ''}`} stroke={ink} stroke-width="1.2" opacity=".7" />
+        <path d={`M${X0 + TW + 11} ${roof}h6${showLevel ? `M${X0 + TW + 11} ${Math.min(BASE - 11, levelY)}h6` : ''}`} stroke={ink} stroke-width="1.2" opacity=".7" />
         <text x={X0 + TW + 19} y={roof + 4.2}>{label.goal}</text>
-        {showLevel && <text x={X0 + TW + 19} y={levelY + (levelY > 400 ? 0 : 4.2)}>{label.now}</text>}
+        {showLevel && <text x={X0 + TW + 19} y={Math.min(BASE - 7, levelY + 4.2)}>{label.now}</text>}
       </g>}
     </svg>
   );

@@ -1,4 +1,4 @@
-import type { Sleep } from './state';
+import type { Marks, Sleep } from './state';
 import { DAY_START_MIN, addDays, dayKey, minOfDay } from './time';
 
 export interface Night { day: string; bed: number; wake: number; min: number } // bed/wake in Minuten seit 18:00
@@ -39,6 +39,21 @@ export function sleepStats(list: (Night | null)[]): SleepStats | null {
     wake,
     spread: median(x.map((n) => Math.abs(n.wake - wake))),
   };
+}
+
+/** Wann die Uhr an diesem Tag das Aufwachen gemessen hat. */
+export function wokeAt(sleep: Sleep[], day: string): string | undefined {
+  return sleep.filter((s) => s.src !== 'hand' && dayKey(s.wake, DAY_START_MIN - 120) === day).sort((a, b) => b.min - a.min)[0]?.wake;
+}
+
+/** Vergangene Tage ohne Tipp auf "Ich bin auf": Dann zählt die Uhr. Heute bleibt offen, es könnte ja weitergeschlafen werden. */
+export function fillUps(sleep: Sleep[], marks: Record<string, Marks>, today: string, since: string): Record<string, Marks> {
+  let out = marks;
+  for (let i = 1; i <= 14; i++) {
+    const day = addDays(today, -i), up = wokeAt(sleep, day);
+    if (day >= since && up && !marks[day]?.up) out = { ...out, [day]: { ...out[day], up } };
+  }
+  return out;
 }
 
 /** Schlaf aus "Bildschirm aus" und "Ich bin auf", falls keine Uhr Daten liefert. */

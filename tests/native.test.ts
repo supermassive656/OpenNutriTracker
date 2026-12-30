@@ -5,7 +5,8 @@ import { sky, sunElevation } from '../src/core/sun';
 import { byName, toHit } from '../src/core/off';
 import { mergeHealth, toMeals, toSleep } from '../src/native/health';
 import { newer } from '../src/native/updates';
-import { nights } from '../src/core/sleep';
+import { fillUps, nights } from '../src/core/sleep';
+import { advanceWake, nextStep } from '../src/core/plan';
 
 const D = (s: string) => new Date(s);
 const base = () => { const s = defaults('2026-12-30'); s.ready = true; s.plan.wake.now = '10:30'; s.plan.eatTo = '18:30'; s.plan.screensOff = '00:15'; return s; };
@@ -79,4 +80,26 @@ describe('Lebensmittelsuche', () => {
 it('vergleicht Versionen als Zahlen', () => {
   expect(newer('1.0.10', '1.0.9')).toBe(true); expect(newer('1.0.9', '1.0.10')).toBe(false);
   expect(newer('1.0.9', '1.0.9')).toBe(false); expect(newer('1.0.9', 'dev')).toBe(false);
+});
+
+describe('Aufstehen von der Uhr', () => {
+  const zz = (d: string, w: string) => ({ bed: D(`${d}T01:00:00`).toISOString(), wake: D(`${d}T${w}:00`).toISOString(), min: 500, src: 'health' as const });
+  it('zählt vergangene Tage ohne Tipp mit und rückt das Ziel vor', () => {
+    const s = base(); s.plan.wake = { now: '10:30', goal: '07:30', step: 30, need: 3, since: '2026-12-27' };
+    const m = fillUps([zz('2026-12-27', '10:20'), zz('2026-12-28', '10:40'), zz('2026-12-29', '09:50'), zz('2026-12-30', '06:00')], {}, '2026-12-30', '2026-12-27');
+    expect(Object.keys(m).sort()).toEqual(['2026-12-27', '2026-12-28', '2026-12-29']);
+    expect(advanceWake(s.plan, m, '2026-12-29').wake.now).toBe('10:00');
+  });
+  it('überschreibt eigene Tipps nicht', () => {
+    const own = { '2026-12-29': { up: D('2026-12-29T09:00:00').toISOString() } };
+    expect(fillUps([zz('2026-12-29', '10:20')], own, '2026-12-30', '2026-12-01')).toEqual(own);
+  });
+  it('bietet die gemessene Zeit an', () => {
+    const s = base(); s.sleep = [zz('2026-12-30', '10:12')];
+    expect(nextStep(s, D('2026-12-30T11:30:00')).alt).toBe('Auf seit 10:12');
+  });
+  it('sperrt Frühaufsteher nicht aus', () => {
+    expect(nextStep(base(), D('2026-12-30T06:40:00')).alt).toBe('Ich bin auf');
+    expect(nextStep(base(), D('2026-12-30T08:40:00')).id).toBe('auf');
+  });
 });
