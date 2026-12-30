@@ -176,7 +176,9 @@ def abgleich():
     sh('input swipe 500 1700 500 1000 200'); time.sleep(2); tap('^Übernehmen$', 60); time.sleep(3); assert not find('Von Claude', 3), 'Nachricht bleibt liegen'
     tap('^Mehr$', 60); sh('input swipe 500 1700 500 700 200'); time.sleep(1); tap('^Claude', 30); tap('Jetzt abgleichen', 30); time.sleep(8); sh('input keyevent KEYCODE_BACK'); time.sleep(1)
     tap('^Heute$', 40); tap('^Das Bild erklären$', 60); see('^Sommer$', 90); time.sleep(8); shot('44-bild'); tap('^Sommer$', 60); time.sleep(10); shot('44b-sommer')
-    sh('input swipe 500 1900 500 900 300'); see('Warum es heute so aussieht', 60); shot('44c-warum'); sh('input keyevent KEYCODE_BACK'); time.sleep(2)
+    uhr = lambda: next((int(t[:2]) * 60 + int(t[3:5]) for t in texts() if re.match(r'\d\d:\d\d, Uhrzeit', t)), -1); vorher = uhr()
+    sh('input swipe 500 1900 500 900 300'); see('Warum es heute so aussieht', 60); shot('44c-warum'); assert vorher >= 0 and uhr() - vorher in (0, 1, 2, 3), f'Beim Scrollen hat sich die Uhrzeit verstellt: {vorher} {uhr()}'
+    sh('input keyevent KEYCODE_BACK'); time.sleep(2)
     quit_(); launch(); see('Fenstern sind an', 120); time.sleep(8); shot('45-foto-neustart'); alive(); print('ok Abgleich in beide Richtungen, Foto geladen')
 
 def update(old):

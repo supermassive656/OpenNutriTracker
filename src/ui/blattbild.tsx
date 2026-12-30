@@ -1,6 +1,6 @@
 // "Das Bild": erklärt, warum es gerade so aussieht, und lässt vorausschauen: andere Uhrzeit, andere
 // Jahreszeit, anderes Wetter, Ziel erreicht.
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { fastState } from '../core/fast';
 import { anzeige, stimmung } from '../core/stimmung';
 import type { Wetter } from '../core/stimmung';
@@ -20,7 +20,7 @@ const uhr = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:
 
 export function BildBlatt() {
   const s = state.value, t = now.value, L = licht.value, al = album.value, f = fastState(s, t), jetzt = t.getHours() * 60 + t.getMinutes();
-  const [zeit, setZeit] = useState<number | null>(null), [jahr, setJahr] = useState('heute'), [plus, setPlus] = useState(0), [art, setArt] = useState('echt'), [ziel, setZiel] = useState(false);
+  const [zeit, setZeit] = useState<number | null>(null), [jahr, setJahr] = useState('heute'), [plus, setPlus] = useState(0), [art, setArt] = useState('echt'), [ziel, setZiel] = useState(false), vor = useRef<number | null>(null);
   const m = MITTE[jahr], fern = !!m || plus > 0, d = new Date(t); if (m) d.setMonth(m[0], m[1]); d.setDate(d.getDate() + plus); if (zeit != null) d.setHours(0, zeit, 0, 0);
   const winter = m ? jahr === 'winter' : d.getMonth() === 11 || d.getMonth() < 2, w = wetter(s, zeit != null || fern ? d : t), wx: Wetter = art === 'echt' ? w : { ...w, ...PROBE[art] };
   // Der Balken zeigt den ganzen Tag in den Farben seines Himmels
@@ -37,7 +37,8 @@ export function BildBlatt() {
   return <Sheet title="Das Bild" voll>
     <div class="bildprobe" style={{ '--himmel': st.hell ? '#12242f' : '#f1f5f6' }}><Foto an={ziel ? L.n : L.an} ab={L.an} st={st} mond={f.on || ziel ? { t: ziel ? 1 : f.part, hell: 0.4 + 0.6 * st.dunkel } : null} wach={wach(d.getHours() + d.getMinutes() / 60, st.dunkel)} tag={d} label={ziel ? 'So sieht es am Ziel aus.' : 'Das Haus zur gewählten Uhrzeit.'} />
       <span class="zahl">{uhr(zeit ?? jetzt)}{fern && <small>{fmtDate(dayKey(d, 0))}</small>}</span></div>
-    <input class="regler tagbalken" style={{ '--tag': balken }} type="range" min={0} max={1439} step={3} value={zeit ?? jetzt} aria-label="Uhrzeit" aria-valuetext={uhr(zeit ?? jetzt)} onInput={(e) => setZeit(Number((e.target as HTMLInputElement).value))} />
+    <input class="regler tagbalken" style={{ '--tag': balken }} type="range" min={0} max={1439} step={3} value={zeit ?? jetzt} aria-label="Uhrzeit" aria-valuetext={uhr(zeit ?? jetzt)} onInput={(e) => setZeit(Number((e.target as HTMLInputElement).value))}
+      onPointerDown={() => { vor.current = zeit; }} onPointerCancel={() => setZeit(vor.current)} />{/* Wer hier nur scrollen wollte, verstellt nichts */}
     <Chips label="Jahreszeit" list={[['heute', 'Heute'], ...al.paket.saisons.filter((x) => MITTE[x.id]).map((x) => [x.id, { winter: 'Winter', fruehling: 'Frühling', sommer: 'Sommer', herbst: 'Herbst' }[x.id] ?? x.id] as [string, string])]} value={jahr} set={(x) => { setJahr(x); setPlus(0); if (art === 'schnee' && x !== 'winter' && x !== 'heute') setArt('echt'); }} />
     <Chips label="Wetter" list={[['echt', 'Echt'], ['klar', 'Klar'], ['nebel', 'Nebel'], ['regen', 'Regen'], ...(winter ? [['schnee', 'Schnee'] as [string, string]] : [])]} value={art} set={setArt} />
     <div class="reihe"><Btn art={ziel ? 'still' : 'licht'} onClick={() => setZiel(!ziel)}>{ziel ? 'Zurück zu heute' : 'So sieht es am Ziel aus'}</Btn><Btn art="leise" onClick={() => setPlus(plus + 1)}>Anderer Tag</Btn>{anders && <Btn art="leise" onClick={() => { setZeit(null); setArt('echt'); setJahr('heute'); setPlus(0); }}>Jetzt</Btn>}</div>
