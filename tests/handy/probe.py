@@ -71,7 +71,7 @@ def prepare():
     sh('settings put system time_12_24 24'); sh('settings put secure immersive_mode_confirmations confirmed'); sh('logcat -c')
 
 def main(apk):
-    prepare(); adb('install', '-r', '-g', apk, check=True, t=240); sh(f'pm revoke {PKG} android.permission.POST_NOTIFICATIONS')
+    prepare(); adb('install', '-r', '-g', apk, check=True, t=240); [sh(f'pm revoke {PKG} android.permission.{p}') for p in ('POST_NOTIFICATIONS', 'health.READ_SLEEP', 'health.READ_STEPS', 'health.READ_WEIGHT', 'health.WRITE_WEIGHT', 'health.READ_NUTRITION')]
     print(sh('dumpsys webviewupdate | grep -i "current webview"').strip())
     put('Panelka-Einrichtung.json', json.dumps(setup()))
     print('Netz:', sh('curl -sS -o /dev/null -w "%{http_code}" -m 15 https://api.github.com 2>&1').strip())
@@ -132,8 +132,10 @@ def abgleich():
 
 def update(old):
     """Die alte App muss sich ohne Zutun auf den neuesten Stand bringen."""
-    prepare(); adb('install', '-r', '-g', old, check=True, t=240); launch(); time.sleep(4); share(code(setup())); see('Beenden', 30); time.sleep(25)
-    before = version(); sh('input keyevent KEYCODE_HOME'); time.sleep(6); launch(); time.sleep(5); see('Beenden', 30); after = version()
+    prepare(); adb('install', '-r', '-g', old, check=True, t=240); launch(); time.sleep(4); share(code(setup())); see('Beenden', 30); time.sleep(5)
+    # Beim zweiten Öffnen lädt sie die neue Version, beim dritten läuft sie damit. Mitten in der Bedienung wechselt sie nie.
+    quit_(); launch(); see('Beenden', 30); time.sleep(30); before = version(); shot('30b-bereit')
+    quit_(); launch(); time.sleep(6); see('Beenden', 30); shot('30c-danach'); after = version()
     print('Version vorher', before, 'nachher', after); shot('31-nach-update'); alive()
     want = os.environ.get('APP_VERSION'); assert not want or want in after, f'Erwartet {want}'
     print('UPDATE OK')
