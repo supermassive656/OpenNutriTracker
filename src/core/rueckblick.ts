@@ -35,8 +35,9 @@ const ZAHL = ['', 'einer', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', '
 export const vorJahren = (j: number) => (j === 1 ? 'vor einem Jahr' : `vor ${ZAHL[j] ?? j} Jahren`);
 const wochen = (d: number) => { const w = Math.max(1, Math.round(d / 7)); return `${ZAHL[w] ?? w} ${w === 1 ? 'Woche' : 'Wochen'} später`; };
 export const zeit5 = (m: number) => fmtHm(Math.round(m / 5) * 5 + 1080);
-/** "Das hattest du schon: vor einem Jahr 03:00, sieben Wochen später 00:55." Nur wenn es damals auch so spät war und wieder besser wurde. */
+/** "Das hattest du schon: vor einem Jahr 03:00, sieben Wochen später 00:55." Nur wenn es jetzt spät ist, damals auch so spät war und wieder besser wurde. */
 export function rueckSatz(r: Rueckblick): string | null {
+  const jetzt = r.jetzt[r.tage.indexOf(0)]; if (jetzt == null || jetzt <= r.ziel) return null;
   const z = r.zuege.filter((x) => x.zurueck), t = z.map((x) => `${vorJahren(x.jahre)} ${zeit5(x.damals)}, ${wochen(x.zurueck!.tage)} ${zeit5(x.zurueck!.um)}.`);
   return t.length ? `Das hattest du schon: ${t.map((x, i) => (i ? x[0]!.toUpperCase() + x.slice(1) : x)).join(' ')}` : null;
 }

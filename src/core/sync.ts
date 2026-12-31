@@ -70,7 +70,8 @@ let sha: string | null = null;
 /** `app` und `post` sagen Claude, welche Version läuft und welche Nachrichten gelesen oder übernommen sind. */
 export async function push(cfg: SyncCfg, s: State, now = new Date(), f: typeof fetch = fetch, app = ''): Promise<void> {
   const post = { gelesen: s.sync.seen.filter((x) => !x.startsWith('neu-')), uebernommen: s.sync.took ?? [] };
-  const body = JSON.stringify({ at: now.toISOString(), app, post, state: shareable(s) }, null, 1);
+  // Oben lesbar, der Stand am Stück: Mit Jahren voller Nächte wären die Einrückungen fast so groß wie die Daten, und das bei jedem Hochladen.
+  const body = `{\n "at": ${JSON.stringify(now.toISOString())},\n "app": ${JSON.stringify(app)},\n "post": ${JSON.stringify(post)},\n "state": ${JSON.stringify(shareable(s))}\n}`;
   for (let i = 0; i < 2; i++) {
     if (sha == null) {
       const r = await call(cfg, `/contents/${FILE}${ref(cfg)}`, {}, f);

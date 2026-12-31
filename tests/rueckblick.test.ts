@@ -28,6 +28,7 @@ describe('Die Jahre davor', () => {
     const immer = rueckblick(base(naechte('2025-06-01', HEUTE, () => 560)), HEUTE)!; expect(immer.zuege[0]!.zurueck).toBeNull(); expect(rueckSatz(immer)).toBeNull();
     const kurz = rueckblick(base(naechte('2025-06-01', HEUTE, (d) => (d >= '2026-02-01' && d < '2026-02-09' ? 340 : 560))), HEUTE)!; expect(kurz.zuege[0]!.zurueck).toBeNull(); // eine gute Woche ist noch keine Rückkehr
   });
+  it('schweigt, wenn es gerade gar nicht spät ist', () => { const jetztGut = rueckblick(base(naechte('2024-10-01', HEUTE, (d) => (d >= '2026-12-01' ? 330 : winter(d)))), HEUTE)!; expect(jetztGut.zuege[0]!.zurueck).not.toBeNull(); expect(rueckSatz(jetztGut)).toBeNull(); });
   it('braucht die Jahre davor und kommt mit Lücken zurecht', () => {
     expect(rueckblick(base([]), HEUTE)).toBeNull(); expect(rueckblick(base(naechte('2026-09-01', HEUTE, winter)), HEUTE)).toBeNull();
     const luecke = rueckblick(base(naechte('2024-10-01', HEUTE, (d) => (d >= '2025-12-20' && d <= '2026-01-20' ? null : winter(d)))), HEUTE)!; expect(luecke.zuege.map((z) => z.jahre)).toEqual([2]); // ohne Nächte zum selben Datum kein Vergleich

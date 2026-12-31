@@ -63,7 +63,7 @@ describe('privates Repo', () => {
   });
   it('löst einen Konflikt durch neues Lesen', async () => {
     const h = hub({ files: { [FILE]: '{}' }, conflictOnce: true }); await push(cfg, s(), new Date(), h.f);
-    expect(Buffer.from(h.files[FILE]!.c, 'base64').toString()).toContain('"kg": 88');
+    expect(Buffer.from(h.files[FILE]!.c, 'base64').toString()).toContain('"kg":88');
   });
   it('holt Post und übersteht Unsinn', async () => {
     expect(await letters(cfg, hub({ files: { [INBOX]: JSON.stringify({ post: [{ id: '1', at: 'x', text: 'Grüße' }, { kaputt: 1 }] }) } }).f)).toEqual([{ id: '1', at: 'x', text: 'Grüße' }]);
