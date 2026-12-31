@@ -113,7 +113,7 @@ function Fenster() {
 }
 
 const Post = () => <>{letters.value.map((l) => <section class="platte" key={l.id} aria-label="Nachricht von Claude">
-  <header><h2>{l.id.startsWith('neu-') ? 'Neu in der App' : 'Von Claude'}</h2><span class="seite">{fmtDate(dayKey(l.at || now.value))}</span></header>
+  <header><h2>{l.id.startsWith('neu-') ? 'Neu in der App' : 'Von Claude'}</h2><span class="seite">{fmtDate(dayKey(l.at || now.value, 0))}</span></header>
   <p class="text">{l.text}</p>
   <div class="reihe" style="margin-top:14px">{l.patch ? <><Btn art="licht" onClick={() => letterDone(l, true)}>Übernehmen</Btn><Btn art="leise" onClick={() => letterDone(l, false)}>Lieber nicht</Btn></> : <Btn onClick={() => letterDone(l, false)}>Gelesen</Btn>}</div>
 </section>)}</>;
