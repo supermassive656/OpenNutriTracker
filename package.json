@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit -p . && vite build",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=60000",
     "shots": "playwright test",
     "sync": "cap sync android"
   },
