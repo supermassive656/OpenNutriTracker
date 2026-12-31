@@ -82,14 +82,16 @@ export function engpass(s: State, l: Lage): KursId {
 export function geschafft(s: State, id: KursId, l: Lage): boolean {
   switch (id) {
     case 'wieder': return l.luecke <= 1;
-    case 'schlaf': return l.naechte.length < 2 || (l.dauer! >= 400 && l.kurz <= 1);
-    case 'rhythmus': return l.naechte.length < 2 || l.bett! <= zielBett(s.plan) + 60;
+    case 'schlaf': return l.naechte.length >= 2 && l.dauer! >= 400 && l.kurz <= 1;
+    case 'rhythmus': return l.naechte.length >= 2 && l.bett! <= zielBett(s.plan) + 60;
     case 'kueche': return l.spaet <= 1;
-    case 'gehen': return l.schritte == null || l.sonst == null || l.schritte >= 0.9 * l.sonst;
-    case 'steht': return l.tempo == null || l.tempo <= -0.25;
+    case 'gehen': return l.schritte != null && l.sonst != null && l.schritte >= 0.9 * l.sonst;
+    case 'steht': return l.tempo != null && l.tempo <= -0.25;
     case 'laeuft': return true;
   }
 }
+/** Zu diesem Kurs kommen keine Zahlen mehr, zum Beispiel weil die Uhr liegen blieb oder der Bereich aus ist. Das ist kein Erfolg, aber auch kein Grund, daran festzuhalten. */
+export const stumm = (s: State, id: KursId, l: Lage): boolean => (id === 'schlaf' || id === 'rhythmus' ? !s.modules.schlaf || l.naechte.length < 2 : id === 'gehen' ? l.schritte == null || l.sonst == null : id === 'steht' && (!s.modules.waage || l.tempo == null));
 const messwert = (l: Lage, m: Mess | null): number | null => (m ? l[m] : null);
 
 export interface Urteil { vorher: number | null; nachher: number | null; u: 'besser' | 'gleich' | 'unklar' }
@@ -158,8 +160,10 @@ export function dabei(s: State, today: string): { tage: number; mit: number } {
 }
 /** Eine Mitteilung, auf die nichts kam, zählt wie ein liegen gebliebener Schritt. Sonst käme jeden Tag dieselbe. */
 export function ungesehen(s: State, today: string): State {
-  const k = s.kurs; if (!k || !meldetLicht(s)) return s;
+  const k = s.kurs; if (!k) return s;
   let n = s;
+  if (k.id === 'wieder') { for (let d = k.ab; d < today; d = addDays(d, 1)) if (!n.spur[d]?.s?.waage && !freierTag(n, d) && !n.weights.some((w) => dayKey(w.t) === d) && !gang(n, 'waage', d).ruht) n = verpasst(n, d, 'waage'); return n; }
+  if (!meldetLicht(s)) return s;
   for (let d = k.ab; d < today; d = addDays(d, 1)) if (!n.spur[d]?.s?.licht && !n.marks[d]?.out && !freierTag(n, d) && !freieNacht(n, addDays(d, -1)) && !gang(n, 'licht', d).ruht) n = verpasst(n, d, 'licht');
   return n;
 }
@@ -174,13 +178,13 @@ export function pruefe(alt0: State, today: string, funde: readonly Fund[] = []):
   const s = ungesehen(alt0, today);
   const l = lage(s, today), e = engpass(s, l), k = s.kurs;
   if (!k) return setzeKurs(s, today, e, l, { funde });
-  const alt = daysBetween(k.seit, today), ab = daysBetween(k.ab, today), los = geschafft(s, k.id, l);
+  const alt = daysBetween(k.seit, today), ab = daysBetween(k.ab, today), fertig = geschafft(s, k.id, l), leer = stumm(s, k.id, l), los = fertig || leer;
   // Zurück aus der Pause geht es dort weiter, wo es aufgehört hat, falls das noch der Engpass ist.
-  if (k.id === 'wieder' && los && alt >= 1 && k.davor && (k.davor.id === e || k.davor.selbst || !geschafft(s, k.davor.id, l))) return { ...s, kurs: { ...k.davor, log: k.log } };
+  if (k.id === 'wieder' && fertig && alt >= 1 && k.davor && (k.davor.id === e || k.davor.selbst || !geschafft(s, k.davor.id, l))) return { ...s, kurs: { ...k.davor, log: k.log } };
   if (!k.selbst || alt >= 14) {
     const dringend = RANG.indexOf(e) < RANG.indexOf(k.id) && (e === 'wieder' || e === 'schlaf' || alt >= 4);
     // Ein erledigter Kurs geht, sobald etwas anderes dran ist. "Kurs halten" bleibt mindestens zwei Tage.
-    if (e !== k.id && ((los && (k.id !== 'laeuft' || alt >= 2) && alt >= 1) || dringend)) return setzeKurs(s, today, e, l, { warum: los && k.id !== 'laeuft' ? 'geschafft' : 'dringender', funde });
+    if (e !== k.id && ((los && (k.id !== 'laeuft' || alt >= 2) && alt >= 1) || dringend)) return setzeKurs(s, today, e, l, { warum: k.id === 'laeuft' || !los ? 'dringender' : leer ? 'stumm' : 'geschafft', funde });
   }
   const K = KURSE[k.id], { tage, mit } = dabei(s, today), mitgemacht = tage > 0 && mit / tage >= 0.35;
   if (!K.mess || ab < frist(k) || tage < 5) return s;
@@ -222,7 +226,7 @@ export const fragtEssen = (s: State) => !s.kurs || s.modules.essen === 'kcal' ||
 export function einladung(s: State, now: Date, hell: boolean): Art | null {
   const day = dayKey(now), k = s.kurs; if (!k || k.id === 'wieder' || freierTag(s, day)) return null;
   const heute = s.spur[day]?.s ?? {}, schon = (['gehen', 'foto'] as const).filter((a) => heute[a] && !fragt(s, a));
-  if (schon.length) return angebot(s, day, schon[0]!) ? schon[0]! : null;
+  if (schon.length) { const p = heute[schon[0]!]!; return (p.n < 0 || minOfDay(now) - (p.t ?? 0) <= 120) && angebot(s, day, schon[0]!) ? schon[0]! : null; } // "noch mehr" nur, solange man dabei ist
   const t = now.getTime(), l = lage(s, day), frei: Art[] = [];
   if (hell && now.getHours() >= 13 && !fragt(s, 'gehen') && l.schritte != null && l.sonst != null && l.schritte < 0.8 * l.sonst) frei.push('gehen');
   if (s.modules.essen === 'zeit' && !fragt(s, 'foto') && !s.meals.some((m) => m.photo && t - Date.parse(m.t) < 3 * 1440 * MIN)) { const m = minOfDay(now), a = hm(s.plan.eatFrom) - DAY_START_MIN, b = hm(s.plan.eatTo) - DAY_START_MIN; if (m >= a - 30 && m < b) frei.push('foto'); }
@@ -295,7 +299,7 @@ export function stand(s: State, today: string, l: Lage = lage(s, today)): string
   }
 }
 export const wertText = (m: Mess | null, v: number | null) => (v == null || !m ? '–' : m === 'bett' ? zeit(v) : m === 'dauer' ? fmtDur(v) : m === 'spaet' ? `${v} von 7` : m === 'schritte' ? int(v) : `${v > 0 ? '+' : '−'}${kg(Math.abs(v))} kg`);
-export const AUSGANG: Record<Ausgang, string> = { geschafft: 'geschafft', wirkt: 'hat sich bewegt', 'half-nicht': 'gemacht, nichts bewegt', 'kam-nicht-an': 'kam nicht an', dringender: 'etwas war dringender', selbst: 'selbst gewechselt' };
+export const AUSGANG: Record<Ausgang, string> = { geschafft: 'geschafft', wirkt: 'hat sich bewegt', 'half-nicht': 'gemacht, nichts bewegt', 'kam-nicht-an': 'kam nicht an', dringender: 'etwas war dringender', stumm: 'keine Zahlen mehr', selbst: 'selbst gewechselt' };
 /** Was gerade zählt, als kurze Liste. */
 export const zaehlt = (s: State): { art: Art; name: string }[] => (s.kurs ? hebelVon(s.kurs).fordert.map((art) => ({ art, name: SCHRITTE[art].name })) : []);
 

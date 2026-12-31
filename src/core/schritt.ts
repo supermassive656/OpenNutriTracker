@@ -1,5 +1,5 @@
 // Kleine Schritte. Jede Sache beginnt mit der kleinsten Bewegung, die zählt, und wächst erst, wenn sie klappt.
-//  - Dreimal gemacht: eine Größe mehr. Wer von selbst mehr macht, kommt schneller hoch.
+//  - Dreimal gemacht: eine Größe mehr, danach erst nach fünf und sieben Mal. Wer von selbst mehr macht, kommt schneller hoch.
 //  - "Kleiner" gewählt: Ab jetzt ist das die Größe.
 //  - Zweimal liegen geblieben: eine Größe weniger.
 //  - Auch die kleinste dreimal liegen geblieben: fünf Tage Ruhe, danach in anderer Form.
@@ -39,7 +39,7 @@ export function gang(s: Pick<State, 'spur' | 'marks'>, a: Art, today: string): G
     if (!p || freierTag(s, d) || (a === 'schirm' && freieNacht(s, d))) continue;
     if (p.n >= 0) {
       weg = 0; ruht = undefined;
-      if (p.n < p.g) { g = p.n; gut = 1; } else { gut += p.n > p.g ? 2 : 1; if (gut >= 3 && g < max) { g++; gut = 0; } }
+      if (p.n < p.g) { g = p.n; gut = 1; } else { gut += p.n > p.g ? 2 : 1; if (gut >= 3 + 2 * g && g < max) { g++; gut = 0; } }
     } else {
       gut = 0; weg++;
       if (g > 0 && weg >= 2) { g--; weg = 0; } else if (g === 0 && weg >= 3) { ruht = addDays(d, 6); form++; weg = 0; }

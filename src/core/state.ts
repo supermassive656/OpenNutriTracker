@@ -31,7 +31,7 @@ export interface Probe { z: number; g: number; k?: number; n: number; r?: 'ja' |
 export interface Spur { auf?: number[]; wo?: Record<string, number>; s?: Partial<Record<Art, Probe>> }
 
 export type KursId = 'wieder' | 'schlaf' | 'rhythmus' | 'kueche' | 'gehen' | 'steht' | 'laeuft';
-export type Ausgang = 'geschafft' | 'wirkt' | 'half-nicht' | 'kam-nicht-an' | 'dringender' | 'selbst';
+export type Ausgang = 'geschafft' | 'wirkt' | 'half-nicht' | 'kam-nicht-an' | 'dringender' | 'stumm' | 'selbst';
 export interface KursLog { id: KursId; hebel: string; von: string; bis: string; vorher: number | null; nachher: number | null; warum: Ausgang }
 /** Woran gerade gearbeitet wird: ein Engpass, ein Hebel. */
 export interface Kurs {

@@ -25,6 +25,9 @@ describe('Kleine Schritte', () => {
     expect(g(spur(tag(2, 'licht', { n: 1 }), tag(1, 'licht', { n: 1 }))).g).toBe(1);           // von selbst mehr gemacht
     expect(g(spur(...Array.from({ length: 40 }, (_, i) => tag(40 - i, 'licht', { n: 3, g: 3 })))).g).toBe(groessen('licht') - 1);
   });
+  it('wachsen mit jeder Größe langsamer', () => {
+    const nach = (n: number) => g(spur(...Array.from({ length: n }, (_, i) => tag(n - i, 'licht', { n: i < 3 ? 0 : i < 8 ? 1 : 2, g: i < 3 ? 0 : i < 8 ? 1 : 2 })))).g; expect([2, 3, 7, 8, 14, 15].map(nach)).toEqual([0, 1, 1, 2, 2, 3]);
+  });
   it('werden kleiner, wenn sie liegen bleiben, und machen dann Pause statt lauter zu werden', () => {
     const drei = [tag(9, 'licht', { n: 0 }), tag(8, 'licht', { n: 0 }), tag(7, 'licht', { n: 0 })];
     expect(g(spur(...drei, tag(6, 'licht', { g: 1 }))).g).toBe(1);
@@ -97,6 +100,12 @@ describe('Kurs', () => {
     const grenze = { ...a, sleep: naechte([['00:50', '08:40'], ['01:00', '08:40'], ['00:40', '08:40'], ['01:10', '08:40'], ['00:55', '08:40']], addDays(T, 5)) }; expect(engpass(grenze, lage(grenze, addDays(T, 5)))).toBe('laeuft'); expect(K(grenze, addDays(T, 5)).id).toBe('rhythmus'); // besser, aber noch nicht geschafft
     const fertig = { ...a, sleep: naechte([['00:10', '08:10'], ['00:20', '08:10'], ['23:50', '08:00'], ['00:10', '08:10'], ['00:05', '08:00']], addDays(T, 5)) }; expect(K(fertig, addDays(T, 5))).toMatchObject({ id: 'laeuft', log: [{ id: 'rhythmus', warum: 'geschafft' }] });
   });
+  it('feiert nichts, wenn nur die Zahlen fehlen', () => {
+    // Die Uhr bleibt liegen, die App wird weiter benutzt.
+    const a = pruefe(base({ sleep: spaet }), T); let s = a; const tage = 12; for (let i = 1; i <= tage; i++) { const d = addDays(T, i); s = pruefe({ ...s, weights: [{ t: iso(d, '10:00'), kg: 90, src: 'waage' }] }, d); }
+    expect(s.kurs!.id).toBe('laeuft'); expect(s.kurs!.log.at(-1)).toMatchObject({ id: 'rhythmus', warum: 'stumm' }); expect(karte(s, addDays(T, tage)).kopf).toBe('Neuer Kurs: Kurs halten'); expect(s.kurs!.log.some((x) => x.warum === 'geschafft' || x.warum === 'wirkt')).toBe(false);
+  });
+  it('lässt den Schlaf-Kurs los, wenn der Bereich ausgeschaltet wird', () => { const a = pruefe(base({ sleep: spaet }), T), b = { ...a, modules: { ...a.modules, schlaf: false }, sleep: naechte(spaet.map(() => ['03:20', '11:10'] as const), addDays(T, 1)) }; expect(K(b, addDays(T, 1))).toMatchObject({ id: 'laeuft', log: [{ id: 'rhythmus', warum: 'stumm' }] }); });
   it('wechselt bei zu wenig Schlaf sofort', () => { const a = pruefe(base({ sleep: spaet }), T), b = { ...a, sleep: [...spaet, ...naechte([['04:00', '07:00'], ['04:20', '07:10'], ['03:50', '07:00']], addDays(T, 3))] }; expect(K(b, addDays(T, 3))).toMatchObject({ id: 'schlaf', log: [{ id: 'rhythmus', warum: 'dringender' }] }); });
 
   /** Ein paar Tage mit einem Hebel: Schlafzeiten und wie oft Licht gemacht wurde. Gewogen wird weiter, sonst wäre es eine Pause. */
@@ -193,6 +202,10 @@ describe('Der Kurs bestimmt den Tag', () => {
     const nein = antwort(gezeigt(x, atDay(T, '14:00'), 'gehen'), atDay(T, '14:01'), 'gehen', 'nein'); expect(at(nein, '14:02').id).toBe('frei'); expect(einladung(nein, atDay(T, '15:00'), true)).toBeNull();
     const morgen = addDays(T, 1), y = { ...nein, marks: { ...nein.marks, [morgen]: { up: iso(morgen, '11:00'), skip: ['licht', 'waage'] } } }; expect(at(y, '14:00', morgen).id).toBe('foto'); // was länger nicht dran war, kommt zuerst
   });
+  it('bietet „noch mehr“ nur an, solange man dabei ist', () => {
+    const steps = Object.fromEntries(Array.from({ length: 34 }, (_, i) => [addDays(T, -i - 1), i < 5 ? 4200 : 8600])), x = { ...s, steps, meals: [{ id: 'm', t: iso(T, '13:00'), name: 'x', kind: 'mahlzeit' as const, photo: 'p' }] };
+    const los = antwort(gezeigt(x, atDay(T, '15:00'), 'gehen'), atDay(T, '15:05'), 'gehen', 'ja', 0); expect(einladung(los, atDay(T, '15:30'), true)).toBe('gehen'); expect(einladung(los, atDay(T, '17:30'), true)).toBeNull();
+  });
   it('hält an freien Tagen den Mund', () => { const f = { ...s, marks: { [T]: { up: iso(T, '11:10'), frei: true } } }; expect(remindersFor(f, atDay(T, '11:30'), 1).filter((r) => dayKey(r.at) === T)).toEqual([]); expect(at(f, '14:00').id).toBe('frei'); });
 });
 
@@ -207,6 +220,16 @@ describe('Nachrichten nach Kurs', () => {
     expect(w('11:15')).toEqual(['11:40']); const frueh = w('07:30'); expect(frueh).toHaveLength(1); expect(frueh[0]! > '08:00' && frueh[0]! < '08:30', frueh[0]).toBe(true); expect(w('05:00')).toEqual([]); expect(w('11:15', '17:30')).toEqual([]);
   });
   it('bieten bei Funkstille drei verschiedene Anfänge an, dann ist Ruhe', () => { const still = an(s).filter((r) => r.at > atDay(T, '05:00') && /draufstellen|kleine Sache|Rollo/.test(r.title) && r.g == null); expect(still.map((r) => dayKey(r.at))).toEqual([2, 4, 7].map((n) => addDays(T, n))); expect(new Set(still.map((r) => r.title)).size).toBe(3); expect(an({ ...s, reminders: { ...s.reminders, schritte: false } }).some((r) => r.go === 'licht' || r.go === 'waage')).toBe(false); });
+  it('nennen jede Größe sauber', () => {
+    for (let gr = 0; gr < groessen('licht'); gr++) { const n = [0, 3, 8, 15][gr]!, x = { ...s, spur: spur(...Array.from({ length: n }, (_, i) => tag(n - i, 'licht', { n: i < 3 ? 0 : i < 8 ? 1 : 2, g: i < 3 ? 0 : i < 8 ? 1 : 2 }))) }, m = an(x).find((r) => r.g != null)!; expect(m.g).toBe(gr); expect(`${m.title}|${m.body}`).not.toMatch(/\.\.|\.\|/); expect(m.body).toMatch(/\.$/); }
+    const ab = { ...s, kurs: { ...s.kurs!, hebel: 'abend' } }; expect(an(ab).find((r) => /Boden/.test(r.title))!.body).toBe('Ziel 11:15.'); expect(an(s).find((r) => /Boden/.test(r.title))!.body).toBe('Ziel 11:15. Dann Rollo hoch.');
+  });
+  it('hören auch nach einer Pause auf, wenn nichts kommt', () => {
+    let x = setzeKurs(base({ sleep: spaet, weights: [{ t: iso(addDays(T, -6), '10:00'), kg: 90, src: 'waage' }] }), T, 'wieder', lage(base(), T)); const kam: boolean[] = [];
+    for (let i = 0; i < 7; i++) { const d = addDays(T, i); kam.push(remindersFor(x, atDay(d, '05:10'), 1).some((r) => r.go === 'waage' && r.body.includes('Der Rest wartet'))); x = pruefe(x, addDays(d, 1)); }
+    expect(kam).toEqual([true, true, true, false, false, false, false]); expect(x.kurs!.id).toBe('wieder');
+    expect(nextStep({ ...x, marks: { [T]: { skip: ['waage'] } } }, atDay(T, '17:00'))).toMatchObject({ title: 'Dann morgen.' });
+  });
   it('kommen als kleiner Schritt höchstens einmal am Tag', () => { for (const id of RANG) for (const h of KURSE[id].hebel) { const klein = an({ ...s, kurs: { ...s.kurs!, id, hebel: h.id } }).filter((r) => r.go === 'licht' || r.go === 'waage' || r.go === 'heute').map((r) => dayKey(r.at)); expect(new Set(klein).size, `${id} ${h.id}`).toBe(klein.length); } });
   it('passen in jedem Kurs zugeklappt auf den Sperrbildschirm und werden nie mehr als sechs am Tag', () => {
     for (const id of RANG) for (const h of KURSE[id].hebel) { const x = { ...s, kurs: { ...s.kurs!, id, hebel: h.id } }, r = an(x); expect(new Set(r.map((q) => q.id)).size).toBe(r.length); for (const q of r) { expect(q.title.length, q.title).toBeLessThanOrEqual(30); expect(q.body.length, q.body).toBeLessThanOrEqual(38); } for (let i = 0; i < 4; i++) expect(r.filter((q) => dayKey(q.at) === addDays(T, i)).length, `${id} ${h.id}`).toBeLessThanOrEqual(id === 'laeuft' || id === 'kueche' || id === 'steht' ? 6 : 5); }

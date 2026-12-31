@@ -40,12 +40,13 @@ export function remindersFor(s: State, now: Date, days = 4): Reminder[] {
     if (freierTag(s, day)) continue;
     const ate = (from: Date) => s.meals.some((x) => Date.parse(x.t) >= from.getTime() && dayKey(x.t) === day);
     const ohne = wieder || k?.id === 'schlaf' || freieNacht(s, addDays(day, -1));
-    if (s.modules.schlaf && !m.up && !ohne) add(day, 'wake', atDay(day, p.wake.now), 'Füße auf den Boden', `Ziel ${p.wake.now}. Dann Rollo hoch.`);
+    if (s.modules.schlaf && !m.up && !ohne) add(day, 'wake', atDay(day, p.wake.now), 'Füße auf den Boden', `Ziel ${p.wake.now}.${!k || fragt(s, 'licht') ? ' Dann Rollo hoch.' : ''}`);
     if (meldetLicht(s) && !m.out && !ohne && !STILLE.some(([n]) => n === i)) {
       const x = angebot(s, day, 'licht'), auf = Math.max(atDay(day, p.wake.now).getTime(), m.up ? Date.parse(m.up) : 0), hell = hellAb(auf + 25 * MIN);
-      if (x && !x.mehr && hell && hell <= auf + 180 * MIN) add(day, 'licht', new Date(hell), punkt(x.titel), x.g ? x.text.split('. ')[0]! + '.' : '10 Sekunden. Mehr muss nicht.', 'licht', 0, x.g);
+      if (x && !x.mehr && hell && hell <= auf + 180 * MIN) add(day, 'licht', new Date(hell), punkt(x.titel), x.g ? punkt(x.text.split('. ')[0]!) + '.' : x.titel === 'Rollo hoch.' ? '10 Sekunden. Mehr muss nicht.' : x.text, 'licht', 0, x.g);
     }
-    if (wieder && !s.weights.some((w) => dayKey(w.t) === day)) add(day, 'wieder', new Date(atDay(day, '05:00').getTime() + ((meistAuf(s, today) ?? 450) + 10) * MIN), 'Nur draufstellen', '30 Sekunden. Der Rest wartet.', 'waage');
+    const w = wieder && !s.weights.some((q) => dayKey(q.t) === day) && angebot(s, day, 'waage');
+    if (w) add(day, 'wieder', new Date(atDay(day, '05:00').getTime() + ((meistAuf(s, today) ?? 450) + 10) * MIN), punkt(w.titel), '30 Sekunden. Der Rest wartet.', 'waage');
     if (frage && !ate(atDay(day, '05:00'))) add(day, 'window', atDay(day, p.eatFrom), `Essen ab ${p.eatFrom}`, 'Ein Teller, dann satt.', 'essen');
     if (frage && !ate(before(atDay(day, p.snack), 90))) {
       const sweet = p.sweetDays.includes(weekday(day));

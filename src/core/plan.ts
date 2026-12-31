@@ -134,7 +134,7 @@ export function nextStep(s: State, now: Date): Step {
   if (licht) return klein('licht', licht);
 
   // Nach einer Pause zählt nur diese eine Sache.
-  if (wieder) return mk({ id: 'frei', title: 'Das war alles.', sub: 'Mehr will die App heute nicht.' });
+  if (wieder) return mk({ id: 'frei', title: weighed || !s.modules.waage ? 'Das war alles.' : 'Dann morgen.', sub: 'Mehr will die App heute nicht.' });
 
   // --- Essen -------------------------------------------------------------
   const track = s.modules.essen !== 'aus', frage = track && fragtEssen(s);
