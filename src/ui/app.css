@@ -237,6 +237,7 @@ ul.liste { list-style: none; padding: 0; } label.btn { cursor: pointer; }
 .lampen li:nth-child(1) { --l: #3fa894; } .lampen li:nth-child(2) { --l: #ffab2e; } .lampen li:nth-child(3) { --l: #4fbdea; } .lampen li:nth-child(4) { --l: #f58aa0; }
 .lampen svg { flex: none; overflow: visible; } .lampen .eisen { fill: var(--tinte2); } .lampen .glas { fill: var(--l); } .lampen .kern { fill: #fffbe6; } .lampen .an svg { filter: drop-shadow(0 0 5px var(--l)); }
 .lampen .aus .glas { fill: var(--tinte2); opacity: .28; } .lampen .aus .kern { fill: none; } .lampen .flackert :is(.glas, .kern) { animation: flackern 4.3s steps(9) infinite; }
+@media (prefers-reduced-motion: reduce) { .lampen .flackert :is(.glas, .kern) { animation: none; opacity: .45; } }
 @keyframes flackern { 0%, 100% { opacity: .3; } 18% { opacity: .85; } 27% { opacity: .45; } 52% { opacity: 1; } 66% { opacity: .4; } 80% { opacity: .7; } }
 .logbuch { min-height: 130px; display: flex; flex-direction: column; gap: 3px; } .logbuch h3 { font-size: 25px; font-weight: 700; margin: 0; } .logbuch p { text-wrap: pretty; } .logbuch .neu-an { font-weight: 600; } .logbuch .leer { padding: 0; margin-top: auto; display: flex; flex-wrap: wrap; gap: 0 20px; } .logbuch .link { font-weight: 560; color: inherit; padding-left: 0; white-space: nowrap; }
 .ziel h3 { font-size: 27px; font-weight: 700; margin: 0; } .ziel p { color: var(--tinte2); font-size: 17px; }

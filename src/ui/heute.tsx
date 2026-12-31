@@ -134,9 +134,9 @@ export function Heute() {
       {s.modules.waage && <button type="button" class="haus-knopf" aria-label={st ? 'Das Bild erklären' : 'Gewicht ansehen'} onClick={() => { if (st) open('bild'); else tab.value = 'gewicht'; }} />}
     </div>
     <Jetzt step={step} />
-    {f.on && !nacht && <Streifen start={f.start} ziel={f.goalMin / 60} h={f.min / 60} pause={offen} go={() => open('fasten')} />}
-    {/* Nachts bleibt der Rest weg: Es gibt dann nichts zu tun und nichts zu lesen. */}
+    {/* Nachts bleibt der Rest weg: Es gibt dann nichts zu tun und nichts zu lesen. Nachrichten stehen über dem Boot, damit man sie ohne Scrollen sieht. */}
     {!nacht && <><Post />
+    {f.on && <Streifen start={f.start} ziel={f.goalMin / 60} h={f.min / 60} pause={offen} go={() => open('fasten')} />}
     {u.kind === 'apk' && <section class="platte"><header><h2>Neue App-Datei</h2><span class="seite">{u.version}</span></header><p class="text">{u.notes}</p><div class="reihe" style="margin-top:14px"><Btn art="licht" onClick={() => { window.open(u.url, '_system'); void doUpdate(true); }}>Laden</Btn></div></section>}
     {s.focus && <section class="platte schritt" aria-label="Schritt der Woche"><button type="button" class={`kasten${s.focus.done ? ' an' : ''}`} aria-label={s.focus.done ? 'Wieder öffnen' : 'Geschafft'} onClick={toggleFocus}>{s.focus.done && <Icon n="haken" s={18} />}</button><button type="button" class={`zt${s.focus.done ? ' erledigt' : ''}`} onClick={() => open('woche')}><span>{s.focus.text}</span><small>Schritt der Woche</small></button></section>}
     <Band />

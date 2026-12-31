@@ -172,7 +172,8 @@ def abgleich():
     share(code({'sync': {'repo': repo, 'token': token}})); go(); see('Das Repo ist öffentlich'); shot('40-oeffentlich'); sh('input keyevent KEYCODE_BACK')
     share(code({'sync': {'repo': repo, 'token': token, 'branch': 'proben-abgleich'}})); go(); see('Zuletzt abgeglichen', 30); time.sleep(3); shot('41-abgeglichen'); sh('input keyevent KEYCODE_BACK'); time.sleep(1)
     # Beim Abgleich kommen auch die Bilder: Auf "Heute" steht dann das Foto statt des gezeichneten Hauses. Ohne Grafikkarte zeichnet der Emulator es langsam, darum lange Geduld.
-    tap('^Heute$', 40); see('Von Claude', 90); shot('42-nachricht'); see('Fenstern sind an', 120); time.sleep(8); shot('43-foto')
+    tap('^Heute$', 40); see('Von Claude', 90); shot('42-nachricht'); # ohne Scrollen, sonst übersieht man sie
+    see('Fenstern sind an', 120); time.sleep(8); shot('43-foto')
     sh('input swipe 500 1700 500 1000 200'); time.sleep(2); tap('^Übernehmen$', 60); time.sleep(3); assert not find('Von Claude', 3), 'Nachricht bleibt liegen'
     tap('^Mehr$', 60); sh('input swipe 500 1700 500 700 200'); time.sleep(1); tap('^Claude', 30); tap('Jetzt abgleichen', 30); time.sleep(8); sh('input keyevent KEYCODE_BACK'); time.sleep(1)
     tap('^Heute$', 40); tap('^Das Bild erklären$', 60); see('^Sommer$', 90); time.sleep(8); shot('44-bild'); tap('^Sommer$', 60); time.sleep(10); shot('44b-sommer')

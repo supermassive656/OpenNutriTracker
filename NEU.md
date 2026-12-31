@@ -1,7 +1,3 @@
-Das Fasten ist jetzt eine Überfahrt. Dein Körper ist ein kleines Boot, das unterwegs seine eigene Ladung verheizt. Hell ist, woher die Energie gerade kommt: erst das Essen an Deck, dann der gelbe Tank, dann der goldene Stapel. Das ist dein Fett. Es schmilzt, tropft in den Kessel und wird zu Licht.
+Das Fasten ist jetzt eine Überfahrt. Ein kleines Boot verheizt unterwegs seine Ladung: erst das Essen, dann den Zucker im Tank, dann den goldenen Stapel, dein Fett. Tipp darauf, und du kannst durch die Stunden ziehen.
 
-Vier Laternen zeigen, was gerade an ist. Hunger ist Seegang, dann wacht die Katze auf. Öffnest du die App wieder, läuft im Zeitraffer ab, was seitdem passiert ist.
-
-Tipp auf das Boot: Dort kannst du durch die Stunden ziehen, Dinge antippen oder die ganze Fahrt ansehen.
-
-Beim Scrollen bleiben Foto und Boot zurück, so hat „Heute“ Tiefe.
+Beim Scrollen bleibt das Foto zurück, so hat „Heute“ Tiefe.
