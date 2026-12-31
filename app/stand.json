@@ -1,5 +1,5 @@
 {
- "at": "2026-12-31T12:00:23.735Z",
+ "at": "2026-12-31T12:02:06.547Z",
  "app": "1.0.37",
  "post": {
   "gelesen": [
@@ -867,11 +867,12 @@
      "essen": 4,
      "schlaf": 2,
      "hand": 1,
-     "heute": 4,
+     "heute": 5,
      "wiegen": 2,
      "notiz": 1,
      "health": 1,
-     "claude": 3
+     "claude": 3,
+     "bild": 1
     },
     "s": {
      "waage": {
