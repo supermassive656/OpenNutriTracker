@@ -19,13 +19,32 @@ jobs:
   bauen:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      ganz: ${{ steps.art.outputs.ganz }}
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 100 }
+      # Neue APK und Test-Handy kosten viel Rechenzeit. Sie laufen nur, wenn sich seit der letzten abgelegten Version
+      # am Android-Teil etwas geändert hat oder im Commit [handy] steht. Sonst reichen Tests, Durchklicken und das Selbst-Update.
+      - name: Reicht die kurze Prüfung?
+        id: art
+        env: { TEXT: '${{ github.event.head_commit.message }}' }
+        run: |
+          ALT=$(curl -sfL "https://github.com/${GITHUB_REPOSITORY}/releases/download/app/latest.json" | jq -r '.sha // empty' || true)
+          GANZ=ja
+          if [ -n "$ALT" ] && git cat-file -e "$ALT^{commit}" 2>/dev/null; then
+            git diff --name-only "$ALT" HEAD > geaendert.txt
+            grep -qE '^(android/|native-version\.txt|capacitor\.config|package-lock\.json|src/native/|src/scale/|tests/handy/|\.github/)' geaendert.txt || GANZ=nein
+            rm geaendert.txt
+          fi
+          case "$TEXT" in *'[handy]'*) GANZ=ja ;; esac
+          echo "ganz=$GANZ" | tee -a "$GITHUB_OUTPUT"
       - name: Versionsnummer
         run: echo "APP_BUILD=$(( $(cat native-version.txt) * 100000 + GITHUB_RUN_NUMBER ))" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v6
         with: { node-version: 24, cache: npm }
-      - uses: actions/setup-java@v5
+      - if: steps.art.outputs.ganz == 'ja'
+        uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
       - name: Rechnungen prüfen
@@ -35,14 +54,19 @@ jobs:
       - name: Einen Tag durchklicken
         run: node tests/ui/ablauf.mjs
         env: { PROBEBILDER: probebilder }
-      - uses: actions/upload-artifact@v6
+      - if: steps.art.outputs.ganz == 'ja'
+        uses: actions/upload-artifact@v6
         with: { name: probebilder, path: probebilder, retention-days: 3 }
-      - run: npx cap sync android
-      - uses: gradle/actions/setup-gradle@v5
+      - if: steps.art.outputs.ganz == 'ja'
+        run: npx cap sync android
+      - if: steps.art.outputs.ganz == 'ja'
+        uses: gradle/actions/setup-gradle@v5
       - name: App-Datei bauen
+        if: steps.art.outputs.ganz == 'ja'
         working-directory: android
         run: chmod +x gradlew && ./gradlew assembleRelease --stacktrace
       - name: Rechte prüfen
+        if: steps.art.outputs.ganz == 'ja'
         run: |
           TOOL=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           "$TOOL/aapt2" dump badging android/app/build/outputs/apk/release/app-release.apk | grep -E "^(package|uses-permission|sdkVersion|targetSdkVersion|application-label:)" | sort -u | tee rechte.txt
@@ -52,14 +76,14 @@ jobs:
       - name: Dateien bereitlegen
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk out/panelka.apk
+          if [ '${{ steps.art.outputs.ganz }}' = ja ]; then cp android/app/build/outputs/apk/release/app-release.apk out/panelka.apk; fi
           (cd dist && zip -qr ../out/web.zip .)
           SUM=$(sha256sum out/web.zip | cut -d' ' -f1) NATIVE=$(cat native-version.txt)
           node -e '
             const [sum, native] = process.argv.slice(1);
             const base = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/app`;
             const notes = require("fs").readFileSync("NEU.md", "utf8").trim();
-            console.log(JSON.stringify({ version: process.env.APP_VERSION, native: +native, web: `${base}/web.zip`, sha256: sum, apk: `${base}/panelka.apk`, notes }, null, 2));
+            console.log(JSON.stringify({ version: process.env.APP_VERSION, native: +native, web: `${base}/web.zip`, sha256: sum, apk: `${base}/panelka.apk`, sha: process.env.GITHUB_SHA, notes }, null, 2));
           ' "$SUM" "$NATIVE" > out/latest.json
           cat out/latest.json; ls -la out
       - uses: actions/upload-artifact@v6
@@ -67,6 +91,7 @@ jobs:
 
   handy:
     needs: bauen
+    if: needs.bauen.outputs.ganz == 'ja'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -113,7 +138,8 @@ jobs:
           git add -A && git commit -qm "Bilder von ${APP_VERSION}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" proben
 
   ablegen:
-    needs: handy
+    needs: [bauen, handy]
+    if: ${{ !cancelled() && needs.bauen.result == 'success' && (needs.handy.result == 'success' || (needs.handy.result == 'skipped' && needs.bauen.outputs.ganz == 'nein')) }}
     runs-on: ubuntu-latest
     outputs:
       alt: ${{ steps.alt.outputs.da }}
@@ -137,12 +163,13 @@ jobs:
           gh release view app >/dev/null 2>&1 || gh release create app --prerelease --target "$GITHUB_SHA" --title "Panelka" --notes "Neuester Stand der App."
           gh release edit app --prerelease --title "Panelka ${APP_VERSION}" --notes-file NEU.md
           gh release delete-asset app more.apk --yes 2>/dev/null || true
-          gh release upload app out/panelka.apk out/web.zip --clobber
+          if [ -f out/panelka.apk ]; then gh release upload app out/panelka.apk --clobber; fi
+          gh release upload app out/web.zip --clobber
           gh release upload app out/latest.json --clobber
 
   aktualisieren:
     needs: ablegen
-    if: needs.ablegen.outputs.alt == 'ja'
+    if: ${{ !cancelled() && needs.ablegen.result == 'success' && needs.ablegen.outputs.alt == 'ja' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

@@ -192,6 +192,9 @@ def update(old):
     quit_(); launch(); see('Beenden', 30); time.sleep(30); before = version(); shot('30b-bereit')
     quit_(); launch(); time.sleep(6); see('Beenden', 30); shot('30c-danach'); after = version()
     print('Version vorher', before, 'nachher', after); shot('31-nach-update'); alive()
+    # Bei kleinen Änderungen ist das die einzige Probe auf Android: einmal durch alle Seiten und in die Überfahrt
+    for i, t in enumerate(['Gewicht', 'Essen', 'Schlaf', 'Mehr', 'Heute']): tap(f'^{t}$'); time.sleep(1.5); shot(f'32-{i}'); alive()
+    if find('Überfahrt öffnen', 2): tap('Überfahrt öffnen'); see('Ganze Fahrt ansehen'); time.sleep(2); shot('33-ueberfahrt'); alive()
     want = os.environ.get('APP_VERSION'); assert not want or want in after, f'Erwartet {want}'
     print('UPDATE OK')
 def version():
