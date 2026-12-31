@@ -23,7 +23,7 @@ describe('Was beim Fasten antreibt', () => {
     expect(wellen).toBeGreaterThanOrEqual(5); expect(wellen).toBeLessThanOrEqual(9); for (const h of [0, 1, 2]) expect(see(h)).toBe(0);
     const spitze = (a: number, b: number) => Math.max(...Array.from({ length: 40 }, (_, i) => see(a + ((b - a) * i) / 39))); expect(spitze(4, 7)).toBeGreaterThan(0.6); expect(spitze(12.5, 15.5)).toBeLessThan(0.25);
   });
-  it('die Laternen gehen nacheinander an, die Nachtschicht nie ganz', () => {
+  it('die Laternen gehen nacheinander an, die Zellpflege nie ganz', () => {
     const ab = [0, 1, 2].map((i) => { for (let h = 0; h <= CAP; h += 0.05) if (laternen(h)[i]! >= AN) return h; return 99; }); expect(ab[0]).toBeGreaterThan(3.5); expect(ab[0]).toBeLessThan(ab[1]!); expect(ab[1]).toBeLessThan(ab[2]!); expect(ab[2]).toBeLessThan(18);
     for (let h = 0; h <= CAP; h++) expect(laternen(h)[3]).toBeLessThanOrEqual(0.5); expect(neuAn(0, 12)).toEqual([0, 1]); expect(neuAn(12, 13)).toEqual([]);
   });
@@ -33,7 +33,7 @@ describe('Was beim Fasten antreibt', () => {
   });
   it('belohnt nach 20 Stunden nichts mehr', () => { expect(ansage(CAP, 16, 0).text).toMatch(/^20 Stunden reichen/); expect(ansage(30, 20, 0).id).toBe('genug'); });
   it('verspricht bei Autophagie und Kopf nichts', () => {
-    expect(BELEGE.find((b) => b.titel === 'Nachtschicht')!.sicher).toBe('offen'); expect(erklaere('nachtschicht', 19, 0).text).toMatch(/noch niemand gemessen/); expect(erklaere('laterne2', 17, 0).text).toMatch(/so gut wie satt/);
+    expect(BELEGE.find((b) => b.titel === 'Zellpflege')!.sicher).toBe('offen'); for (const d of ['nachtschicht', 'laterne3'] as const) expect(erklaere(d, 19, 0).text).toMatch(/noch niemand gemessen/); expect(erklaere('laterne2', 17, 0).text).toMatch(/so gut wie satt/);
     const alles = BELEGE.map((b) => b.text).join() + ALLE.map((d) => erklaere(d, 17, 0).text).join() + Array.from({ length: 48 }, (_, i) => ansage(i / 2, 20, 0).text).join(); expect(alles).not.toMatch(/entgift|verjüng|heilt|Detox|schärfer als/i);
   });
   it('erklärt jedes Ding zu jeder Stunde und nennt für alles Quellen', () => { for (const d of ALLE) for (const h of [0.5, 5, 11, 15, 19]) for (const g of [0, 0.8]) { const e = erklaere(d, h, g); expect(e.titel.length).toBeGreaterThan(1); expect(e.text.length).toBeLessThan(215); } expect(BELEGE.every((b) => b.quellen.length > 0 && b.quellen.every((q) => q.url.startsWith('https://')))).toBe(true); });

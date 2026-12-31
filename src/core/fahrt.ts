@@ -43,10 +43,10 @@ export function seegang(d: Date, h: number, erste = '12:00'): number {
   return kl(sm(2.5, 5, h) * ((0.12 + 0.88 * tag) * (0.18 + 0.82 * welle) + 0.45 * mahl) * (1 - 0.25 * sm(8, 20, h)));
 }
 
-/** Die vier Laternen: ruhige Energie, Reserven offen, klarer Kopf, Nachtschicht. */
+/** Die vier Laternen: ruhige Energie, Reserven offen, klarer Kopf, Zellpflege. Die letzte geht nie ganz an, weil niemand die Stunde kennt. */
 export const laternen = (h: number): [number, number, number, number] => [sm(3.5, 5, h), sm(0.40, 0.56, fettanteil(h)), sm(0.10, 0.50, ketone(h)), 0.15 + 0.35 * kl(h / CAP)];
 export const AN = 0.5;
-export const LATERNEN = ['Ruhige Energie', 'Reserven offen', 'Klarer Kopf', 'Nachtschicht'] as const;
+export const LATERNEN = ['Ruhige Energie', 'Reserven offen', 'Klarer Kopf', 'Zellpflege'] as const;
 
 export interface Lauf extends Mischung { tank: number; verheizt: number; geladen: number; lampen: [number, number, number, number]; hunger: number; keton: number; see: number; land: number; korb: number; tisch: number }
 /** Alles, was das Bild über den Körper wissen muss. */
@@ -84,7 +84,8 @@ export function erklaere(d: Ding, h: number, hunger: number): { titel: string; t
     case 'laterne0': return { titel: 'Ruhige Energie', text: `Nach dem Essen schwankt der Blutzucker. Rund vier Stunden später hält die Leber ihn gleichmäßig, bis du wieder isst.${an[0] < AN ? noch('aus') : ''}` };
     case 'laterne1': return { titel: 'Reserven offen', text: `Insulin ist niedrig, dein Fett ist zugänglich. Es liefert gerade ${anteilWort(h)} deiner Energie. Einen Schalter gibt es nicht, es wird jede Stunde etwas mehr.` };
     case 'laterne2': return { titel: 'Klarer Kopf', text: `In 71 Studien dachten Menschen nüchtern so gut wie satt. Aus Fett macht die Leber Ketone, einen Zusatzbrennstoff fürs Gehirn, ${h < 16 ? 'bisher sehr wenig' : 'langsam mehr'}.` };
-    case 'laterne3': case 'nachtschicht': return { titel: 'Nachtschicht', text: 'Zellen räumen immer auf, beim Fasten vermutlich mehr. Ab welcher Stunde, hat beim Menschen noch niemand gemessen. Darum flackert diese Laterne nur.' };
+    case 'laterne3': return { titel: 'Zellpflege', text: 'Zellen räumen immer auf, beim Fasten vermutlich mehr. Ab welcher Stunde, hat beim Menschen noch niemand gemessen. Darum flackert diese Laterne nur.' };
+    case 'nachtschicht': return { titel: 'Die Nachtschicht', text: 'Sie räumt in deinen Zellen auf. Wie viel mehr beim Fasten, hat beim Menschen noch niemand gemessen. Darum siehst du sie nur ab und zu.' };
     case 'kessel': return { titel: 'Der Kessel', text: 'Hier wird alles zu Wärme und Bewegung, auch im Schlaf. Die Tropfen zeigen, woher es kommt: weiß vom Essen, gelb aus dem Tank, golden aus dem Laderaum.' };
     case 'atem': return { titel: 'Dein Atem', text: 'Verbranntes Fett atmest du aus: 84 % werden Kohlendioxid, der Rest wird Wasser.' };
     case 'tank': return { titel: 'Der Tank', text: h < 4 ? 'Zucker in der Leber. Er wird nach dem Essen gerade aufgefüllt.' : `Zucker in der Leber, noch etwa ${Math.round(leber(h) * 20) * 5} %. Leer wird er auch nach ${CAP} Stunden nicht.` };
@@ -108,5 +109,5 @@ export const BELEGE: readonly Beleg[] = [
   { titel: 'Seegang', wann: 'etwa acht Wellen am Tag', sicher: 'gemessen', text: 'Das Hungerhormon Ghrelin steigt zu gewohnten Essenszeiten und fällt auch ohne Essen wieder, gezeigt an sechs Menschen über 24 Stunden. Zwischen den Mahlzeiten ist es gegen 1 Uhr am höchsten und gegen 9 Uhr am niedrigsten. Die Höhe der Wellen im Bild ist daraus geschätzt, nicht bei dir gemessen.', quellen: [{ t: 'Natalucci 2005', url: 'https://pubmed.ncbi.nlm.nih.gov/15941923/' }, { t: 'Cummings 2001', url: 'https://pubmed.ncbi.nlm.nih.gov/11473029/' }] },
   { titel: 'Kopf', wann: 'durchgehend', sicher: 'gut belegt', text: '71 Studien mit 3.484 Menschen fanden kaum einen Unterschied zwischen nüchtern und satt, über 12 Stunden einen kleinen Nachteil. Schärfer denkt man nüchtern im Schnitt also nicht. Ketone im Blut erreichen die Marke von 0,5 mmol/l im Schnitt erst nach 21 Stunden.', quellen: [{ t: 'Bamberg und Moreau 2025', url: 'https://doi.org/10.1037/bul0000492' }, { t: 'Deru 2021', url: 'https://journals.lww.com/acsm-msse/Fulltext/2021/09000/The_Effects_of_Exercise_on___Hydroxybutyrate.21.aspx' }] },
   { titel: 'Atem', wann: 'immer', sicher: 'gut belegt', text: 'Aus Fett werden Kohlendioxid und Wasser. 84 % der Masse gehen über die Lunge.', quellen: [{ t: 'Meerman und Brown 2014', url: 'https://doi.org/10.1136/bmj.g7257' }] },
-  { titel: 'Nachtschicht', wann: 'Zeitpunkt unbekannt', sicher: 'offen', text: 'Autophagie: Zellen bauen Altes ab und verwerten es neu. In Tieren verstärkt Fasten das deutlich. Beim Menschen gibt es nur Hinweise, bei 18 bis 20 Stunden an mehreren Tagen.', quellen: [{ t: 'Jamshed 2019', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6627766/' }, { t: 'Bensalem 2025', url: 'https://physoc.onlinelibrary.wiley.com/doi/full/10.1113/JP287938' }] },
+  { titel: 'Zellpflege', wann: 'Zeitpunkt unbekannt', sicher: 'offen', text: 'Autophagie: Zellen bauen Altes ab und verwerten es neu. In Tieren verstärkt Fasten das deutlich. Beim Menschen gibt es nur Hinweise, bei 18 bis 20 Stunden an mehreren Tagen.', quellen: [{ t: 'Jamshed 2019', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6627766/' }, { t: 'Bensalem 2025', url: 'https://physoc.onlinelibrary.wiley.com/doi/full/10.1113/JP287938' }] },
 ];

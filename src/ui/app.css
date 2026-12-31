@@ -230,6 +230,14 @@ ul.liste { list-style: none; padding: 0; } label.btn { cursor: pointer; }
 .fahrt { position: relative; margin: 0 -20px; touch-action: pan-y; cursor: grab; } .fahrt:active { cursor: grabbing; }
 .fahrt input { position: absolute; left: 20px; right: 20px; bottom: 4px; width: calc(100% - 40px); height: 36px; margin: 0; opacity: 0; pointer-events: none; } .fahrt:has(input:focus-visible) { outline: 3px solid var(--see); outline-offset: -3px; }
 .stunde { position: absolute; left: 20px; top: 12px; font-size: 19px; color: #f4f1e6; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgb(3 14 28 / .85), 0 0 8px rgb(3 14 28 / .5); } .stunde b { font-weight: 660; margin-right: 6px; }
+/* Die vier Laternen in Worten, in derselben Reihenfolge wie am Seil */
+.lampen { list-style: none; margin: 6px -10px 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
+.lampen button { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 100%; min-height: 66px; padding: 7px 0 4px; font-size: 14px; line-height: 1.16; text-align: center; white-space: pre-line; color: var(--tinte2); }
+.lampen .an { color: var(--tinte); font-weight: 600; } .lampen [aria-pressed='true'] { color: var(--tinte); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.lampen li:nth-child(1) { --l: #3fa894; } .lampen li:nth-child(2) { --l: #ffab2e; } .lampen li:nth-child(3) { --l: #4fbdea; } .lampen li:nth-child(4) { --l: #f58aa0; }
+.lampen svg { flex: none; overflow: visible; } .lampen .eisen { fill: var(--tinte2); } .lampen .glas { fill: var(--l); } .lampen .kern { fill: #fffbe6; } .lampen .an svg { filter: drop-shadow(0 0 5px var(--l)); }
+.lampen .aus .glas { fill: var(--tinte2); opacity: .28; } .lampen .aus .kern { fill: none; } .lampen .flackert :is(.glas, .kern) { animation: flackern 4.3s steps(9) infinite; }
+@keyframes flackern { 0%, 100% { opacity: .3; } 18% { opacity: .85; } 27% { opacity: .45; } 52% { opacity: 1; } 66% { opacity: .4; } 80% { opacity: .7; } }
 .logbuch { min-height: 130px; display: flex; flex-direction: column; gap: 3px; } .logbuch h3 { font-size: 25px; font-weight: 700; margin: 0; } .logbuch p { text-wrap: pretty; } .logbuch .neu-an { font-weight: 600; } .logbuch .leer { padding: 0; margin-top: auto; display: flex; flex-wrap: wrap; gap: 0 20px; } .logbuch .link { font-weight: 560; color: inherit; padding-left: 0; white-space: nowrap; }
 .ziel h3 { font-size: 27px; font-weight: 700; margin: 0; } .ziel p { color: var(--tinte2); font-size: 17px; }
 .stadien { list-style: none; padding: 0; display: flex; flex-direction: column; } .stadien li { padding: 16px 0 14px; border-top: 1px solid var(--fuge); } .stadien li:first-child { border-top: 0; padding-top: 4px; } .stadien h3 { margin: 0; } .stadien p { margin-top: 4px; }

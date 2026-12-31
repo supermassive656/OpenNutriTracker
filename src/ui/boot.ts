@@ -19,6 +19,8 @@ export interface Lage extends Lauf {
   los: number; sommer: boolean; feuer: number;
   /** Route am unteren Rand: Mischung über die Strecke, wo das Boot ist und wo man gerade hinschaut (0 bis 1) */
   route?: { strecke: readonly Mischung[]; ort: number; blick: number | null };
+  /** Was gerade erklärt wird, bleibt hell, der Rest tritt zurück. k: 0 bis 1 */
+  fokus?: { d: Ding; k: number };
 }
 
 type F = readonly [number, number, number];
@@ -101,14 +103,15 @@ export class Boot {
   }
 
   /** Am Ziel ist der Tisch gedeckt: Tee, Brot, Tomate, Ei. */
-  private tisch(x: number, kai: number, t: number, p: Setzen) {
+  private tisch(x: number, kai: number, t: number, p: Setzen, kerze: boolean) {
     const rot = lin('#c8463c'); for (let i = -7; i <= 7; i++) { p(x + i, kai - 6, Z.weiss, AUS); for (let y = 1; y <= 2; y++) p(x + i, kai - 6 + y, (i + y + 20) % 4 < 2 ? rot : Z.weiss, AUS); } for (const i of [-5, 5]) for (let y = 0; y < 3; y++) p(x + i, kai - 3 + y, Z.holz, AUS);
     for (let i = 0; i < 3; i++) for (let y = 0; y < 3; y++) p(x - 5 + i, kai - 9 + y, y === 0 ? Z.glas : lin('#c76a24'), AUS, 0.15); for (let i = 0; i < 5; i++) { p(x - 1 + i, kai - 7, lin('#d79a52'), AUS); if (i > 0 && i < 4) p(x - 1 + i, kai - 8, lin('#e8b873'), AUS); } p(x + 5, kai - 7, lin('#e0503f'), AUS); p(x + 6, kai - 7, lin('#e0503f'), AUS); p(x + 5, kai - 8, lin('#6fae4f'), AUS);
-    for (let k = 0; k < 3; k++) { const f = fr(t * 0.35 + k / 3); if (f < 0.85) p(x - 4 + Math.round(Math.sin(f * 7 + k) * 0.9), kai - 10 - Math.round(f * 6), [0.75, 0.76, 0.80], AUS, 0.1); }
+    if (kerze) { p(x - 2, kai - 7, Z.weiss, AUS, 0.4); p(x - 2, kai - 8, Z.weiss, AUS, 0.5); p(x - 2, kai - 9, Z.glut, LICHT, 1); p(x - 2 + (Math.sin(t * 7) > 0.9 ? 1 : 0), kai - 10, Z.amberhell, LICHT, 1.1 + 0.1 * Math.sin(t * 5)); }
+    for (let k = 0; k < 3; k++) { const f = fr(t * 0.35 + k / 3); if (f < 0.85) p(x - 5 + Math.round(Math.sin(f * 7 + k) * 0.9), kai - 10 - Math.round(f * 6), [0.75, 0.76, 0.80], AUS, 0.1); }
   }
 
   male(z: Lage): void {
-    const { w: W, h: H, y0, a: A, s: S, g: G, li: LI, v: V } = this, t = z.zeit, bx = Math.round(W / 2 - 50), nacht = 1 - sm(-7, 3, z.elev), hf = himmelfarben(z.elev, z.frueh), hz = y0 - 10;
+    const { w: W, h: H, y0, a: A, s: S, g: G, li: LI, v: V } = this, t = z.zeit, schwenk = Math.round((W < 150 ? W / 2 - 41 : Math.max(0, 83 - W / 2)) * sm(0.6, 1, z.land)), bx = Math.round(W / 2 - 50) - schwenk, nacht = 1 - sm(-7, 3, z.elev), hf = himmelfarben(z.elev, z.frueh), hz = y0 - 10;
     let vorne = 0; LI.fill(0); G.fill(0); V.fill(0); this.felder = [];
     const feld = (d: Ding, x0: number, a: number, x1: number, b: number) => { this.felder.push({ d, x0: Math.min(x0, x1), y0: Math.min(a, b), x1: Math.max(x0, x1), y1: Math.max(a, b) }); };
     const p = (x: number, y: number, c: F, s: number, g = 0) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const i = y * W + x; A[i * 3] = c[0]; A[i * 3 + 1] = c[1]; A[i * 3 + 2] = c[2]; S[i] = s; G[i] = g; V[i] = vorne; };
@@ -138,7 +141,7 @@ export class Boot {
     const weit = z.see * 40 + z.h * 9 + z.land * 30, dunst = mi(hf[4]!, hf[3]!, 0.3);
     for (let x = 0; x < W; x++) { const q = (x + weit) * 0.028, hh = Math.round(1.2 + 6.5 * rausch(q, 3) ** 1.4 + 2.2 * rausch(q * 3.1, 8)), c = mi(dunst, mal(hf[1]!, 0.55), 0.62 + 0.2 * nacht); for (let y = hz - hh; y < hz; y++) p(x, y, c, HI); if (nacht > 0.3 && ha(Math.floor(x + weit), 77) > 0.90) mix(x, hz - 1 - Math.floor(ha(x + Math.floor(weit), 78) * Math.max(1, hh - 1)), [1, 0.72, 0.38], (0.45 + 0.35 * Math.sin(t * 1.3 + x)) * nacht); }
 
-    const laternen: [number, number][] = [];
+    const laternen: [number, number, number, number][] = [];
     // Land in Sicht: erst klein am Horizont, der Leuchtturm blinkt schon
     if (z.land > 0.01 && z.land < 0.8) { const x0 = Math.round(W + 6 - 44 * sm(0, 0.55, z.land)), k = 1 - sm(0.62, 0.78, z.land), c = mi(dunst, Z.blauland, 0.5 + 0.3 * nacht); for (const [a, b, h] of [[0, 4, 9], [6, 4, 8], [13, 3, 6]] as const) for (let y = 0; y < h; y++) for (let x = 0; x < b; x++) { mix(x0 + a + x, hz - 2 - y, c, k); if (y % 2 && x % 2 && ha(a + x, y) > 0.55) mix(x0 + a + x, hz - 2 - y, [1, 0.7, 0.35], 0.8 * k * nacht); } }
     if (z.see > 0.5 && z.h < 7.5 || z.land > 0.01 && z.land < 0.8) { const x = z.land > 0.01 ? Math.round(W - 2 - 20 * sm(0, 0.6, z.land)) : Math.round(14 - 5 * (z.h - 5)), k = z.land > 0.01 ? 1 - sm(0.62, 0.78, z.land) : 1 - sm(6.8, 7.5, z.h), b = Math.max(0, Math.cos(t * 0.9)) ** 24; for (let y = 1; y < 7; y++) mix(x, hz - 1 - y, y === 3 ? Z.rot : Z.creme, k * (0.4 + 0.5 * (1 - nacht))); mix(x, hz - 8, [1, 0.95, 0.75], k * Math.max(b, 0.25)); if (nacht > 0.2) for (let i = 1; i < 16; i++) for (const q of [-1, 1]) mix(x + i * q, hz - 8 - Math.round(i * 0.12), [1, 0.95, 0.8], k * b * nacht * 0.5 * (1 - i / 16)); }
@@ -159,18 +162,18 @@ export class Boot {
     // Hafen: dahinter die Häuser, vorn der Kai. Er gleitet beim Ablegen weg und kommt am Ziel wieder.
     const weg = z.land > 0.5 ? (1 - sm(0.6, 1, z.land)) * (W + 34) : -sm(0, 1, z.see) * (W + 34), kai = y0 - 9;
     if (Math.abs(weg) < W + 33) {
-      const m = Math.round(weg * 0.6), n = Math.round(weg), wand = mi(mi(dunst, [0.62, 0.60, 0.58], 0.75), Z.blauland, 0.86 * nacht), wand2 = mal(wand, 0.72), glas = mi(mal(wand, 0.45), [0.02, 0.03, 0.06], 0.6 * nacht); let nr = 0;
+      const m = Math.round(weg * 0.6 + schwenk * 0.4), n = Math.round(weg), wand = mi(mi(dunst, [0.62, 0.60, 0.58], 0.75), Z.blauland, 0.86 * nacht), wand2 = mal(wand, 0.72), glas = mi(mal(wand, 0.45), [0.02, 0.03, 0.06], 0.6 * nacht); let nr = 0;
       const haus = (x0: number, b: number, h: number, alle: number) => { for (let y = 0; y < h; y++) for (let x = 0; x < b; x++) { if (y < 2 && (x < 2 || x > b - 5)) continue; p(x0 + x, kai - 1 - (h - 1 - y), x > b - 4 ? wand2 : wand, HI); } for (let e = 0; e < Math.floor((h - 4) / 3); e++) for (let x = 1; x < b - 4; x += 2) { nr++; const an = nr <= alle || ha(nr, 41) > 0.86, X = x0 + x, Y = kai - 3 - e * 3; p(X, Y, an && nacht > 0.15 ? (ha(nr, 4) > 0.12 ? [1, 0.60, 0.22] : [0.65, 0.85, 1]) : glas, HI); } };
-      const c = Math.round(W / 2), alle = Math.round(z.fenster * 118);
-      for (let x = 0; x < W + 60; x++) { const X = c - 104 + x + m, h = Math.round(5 + 4 * rausch(x * 0.12, 21)); for (let y = 0; y < h; y++) p(X, kai - 1 - y, mi(dunst, Z.blauland, 0.45 + 0.42 * nacht), HI); if (nacht > 0.3 && ha(x, 63) > 0.90) p(X, kai - 2 - Math.floor(ha(x, 64) * (h - 2)), [0.9, 0.55, 0.22], HI); }
+      const c = Math.round(W / 2) - schwenk, alle = Math.round(z.fenster * 118);
+      for (let x = 0; x < W + 90; x++) { const X = c - 104 + x + m, h = Math.round(5 + 4 * rausch(x * 0.12, 21)); for (let y = 0; y < h; y++) p(X, kai - 1 - y, mi(dunst, Z.blauland, 0.45 + 0.42 * nacht), HI); if (nacht > 0.3 && ha(x, 63) > 0.90) p(X, kai - 2 - Math.floor(ha(x, 64) * (h - 2)), [0.9, 0.55, 0.22], HI); }
       haus(c - 77 + m, 17, 31, alle); haus(c - 57 + m, 16, 29, alle); haus(c + 24 + m, 14, 23, alle);
       feld('haus', c - 77 + m, kai - 32, c - 41 + m, kai - 2); feld('haus', c + 24 + m, kai - 24, c + 38 + m, kai - 10);
       // Hafenkran
       { const x = c + 56 + m, k = mi(dunst, Z.blauland, 0.62 + 0.3 * nacht); for (let y = 0; y < 22; y++) { p(x, kai - 1 - y, k, HI); p(x + 5, kai - 1 - y, k, HI); if (y % 5 === 0) for (let i = 0; i < 6; i++) p(x + i, kai - 1 - y, k, HI); } for (let i = -4; i < 17; i++) p(x + i, kai - 23 + Math.round(-i * 0.35), k, HI); for (let y = 0; y < 9; y++) p(x + 14, kai - 27 + y, k, HI); if (Math.sin(t * 2.2) > 0) p(x + 16, kai - 29, [1, 0.15, 0.10], HI); }
       for (let x = 0; x < W; x++) { const X = x - n, s0 = mi(Z.stein, [0.42, 0.40, 0.38], 0.5); for (let y = kai; y < Math.min(H, y0 + 14); y++) { const fuge = (y - kai) % 4 === 3 || (X + ((y - kai) >> 2) * 5 + 4000) % 10 === 0; p(x, y, y === kai ? mal(s0, 1.55) : fuge ? mal(s0, 0.62) : mal(s0, 0.92 + 0.12 * ha(X >> 1, y)), AUS); } }
       for (const u of [-64, 60]) { const x = c + u + n; for (let y = 1; y < 4; y++) for (let i = 0; i < 3; i++) p(x + i, kai - y, y === 3 || i === 0 ? Z.eisenhell : Z.eisen, AUS); }
-      for (const u of [-70, 68]) { const x = c + u + n; for (let y = 1; y < 19; y++) p(x, kai - y, Z.eisen2, AUS); for (let i = -2; i < 3; i++) p(x + i, kai - 20, Z.eisen, AUS); for (let i = -1; i < 2; i++) p(x + i, kai - 19, nacht > 0.15 ? [1, 0.80, 0.48] : Z.glas, nacht > 0.15 ? LICHT : AUS, 1.05); if (nacht > 0.15) laternen.push([x, kai - 19]); }
-      if (z.tisch > 0.5) { const x = c + (W < 150 ? 55 : 64) + n; this.tisch(x, kai, t, p); feld('tisch', x - 7, kai - 10, x + 7, kai - 1); if (W >= 150) { sprite(MENSCH, x + 8, kai - 11, { k: lin('#26364f'), h: Z.haut, e: Z.schwarz, w: Z.weiss, b: lin('#33588a') }, AUS); for (let i = 0; i < 4; i++) for (let y = 0; y < 4; y++) p(x + 9 + i, kai - 4 + y, y < 3 ? lin('#33425c') : Z.schwarz, AUS); feld('du', x + 8, kai - 11, x + 13, kai - 1); } }
+      for (const u of [-70, 68]) { const x = c + u + n; for (let y = 1; y < 19; y++) p(x, kai - y, Z.eisen2, AUS); for (let i = -2; i < 3; i++) p(x + i, kai - 20, Z.eisen, AUS); for (let i = -1; i < 2; i++) p(x + i, kai - 19, nacht > 0.15 ? [1, 0.80, 0.48] : Z.glas, nacht > 0.15 ? LICHT : AUS, 1.05); if (nacht > 0.15) laternen.push([x, kai - 19, 26, 0.8]); }
+      if (z.tisch > 0.5) { const x = c + 66 + n; this.tisch(x, kai, t, p, nacht > 0.15); if (nacht > 0.15) laternen.push([x - 2, kai - 10, 17, 1.05]); feld('tisch', x - 7, kai - 10, x + 7, kai - 1); sprite(MENSCH, x + 8, kai - 11, { k: lin('#26364f'), h: Z.haut, e: Z.schwarz, w: Z.weiss, b: lin('#33588a') }, AUS); for (let i = 0; i < 4; i++) for (let y = 0; y < 4; y++) p(x + 9 + i, kai - 4 + y, y < 3 ? lin('#33425c') : Z.schwarz, AUS); feld('du', x + 8, kai - 11, x + 13, kai - 1); }
     }
 
     this.a1.set(A); this.s1.set(S); this.g1.set(G); vorne = 1; // ab hier vorn
@@ -240,12 +243,16 @@ export class Boot {
     // Welle und Schraube
     for (let u = 8; u <= 15; u++) q(u, 6, Z.eisenhell, u < INNEN_A ? AUS : INNEN); const dreh = Math.abs(Math.cos(t * (2 + 5 * z.see))); for (let v = -3; v <= 3; v++) if (Math.abs(v) <= 0.6 + 2.6 * dreh) q(3, 7 + v, v === 0 ? Z.eisenhell : Z.messing, AUS); q(4, 7, Z.eisenhell, AUS); q(5, 6, Z.eisenhell, AUS);
 
-    // Tropfen auf dem Weg in den Kessel
+    // Tropfen auf dem Weg in den Kessel. Fett schmilzt oben an der vordersten Säule, läuft an ihr herunter und dann über den Boden.
+    const fettlauf = (a: number, o: number, g: number) => {
+      if (g < 0.35) { const k = g / 0.35; q(a + 1, o, Z.weiss, LICHT, 0.6 + 0.6 * k); if (k > 0.4) q(a, o, Z.amberhell, LICHT, k); return; }
+      const f = ((g - 0.35) / 0.65) ** 1.7, v = o + f * (9 - o); for (let y = Math.max(o, Math.round(v) - 3); y < Math.round(v); y++) q(a, y, Z.amber, LICHT, 0.35 + 0.15 * (y - v + 3)); q(a, v, Z.amberhell, LICHT, 1); q(a, v - 1, Z.amber, LICHT, 0.9); lampe(a, v, 6, Z.amber, 0.5, [0, 0, 0.3, 0.5, 1.1, 0]);
+    };
     for (const { s, f } of tropfen) {
       const Q = QU[s]!; let u: number, v: number;
       if (s === 0) { const w = f * 34; if (w < 9) { u = 56 - w; v = RELING[Math.round(u)]! - 1; } else if (w < 23) { u = 47; v = -9 + (w - 9) * 1.3; } else { u = 47 - (w - 23) * 1.4; v = 9; } }
       else if (s === 1) { u = 36 - f * 5; v = 7 + f; }
-      else { const sp = Math.min(spalten - 1, spalten - Math.ceil(rest / hoch)), a = 48 + sp * (bw + 1); u = a - f * (a - 32); v = 9; }
+      else { const sp = Math.max(0, Math.min(spalten - 1, spalten - Math.ceil(rest / hoch))), a = 48 + sp * (bw + 1), hin = 0.24, g = f / hin; if (g < 1) { const o = boden - Math.max(2, Math.round(kl(rest - (spalten - 1 - sp) * hoch, 0, hoch) * (bh + 1))); fettlauf(a, o, g); continue; } u = a - (f - hin) / (1 - hin) * (a - 32); v = 9; }
       q(u, v, Q.hell, LICHT, 1); q(u + 1, v, Q.c, LICHT, 0.9); q(u + 1, v - 1, Q.c, LICHT, 0.7); q(u, v - 1, Q.hell, LICHT, 0.8); q(u + 2, v, Q.c, LICHT, 0.4);
       lampe(u, v, 6, Q.c, 0.5, [0, 0, 0.3, 0.5, 1.1, 0]);
     }
@@ -254,7 +261,7 @@ export class Boot {
     const fz = z.schlaf ? 0.12 : 0.85 + 0.15 * puls; box(25, -21, 44, -5, Z.creme, AUS); for (let v = -21; v <= -5; v++) { q(25, v, Z.creme2, AUS); q(44, v, Z.creme2, AUS); q(43, v, Z.creme2, AUS); } for (let u = 25; u <= 44; u += 1) { q(u, -5, Z.blau, AUS); q(u, -6, Z.blau2, AUS); if (u % 4 === 1) for (let v = -11; v <= -7; v++) mix(X(u), Y(u, v), Z.creme2, 0.45); }
     box(24, -23, 45, -22, Z.dach, AUS); for (let u = 23; u <= 46; u++) q(u, -22, Z.dach2, AUS); for (let u = 26; u <= 43; u++) q(u, -24, Z.dach, AUS);
     box(27, -20, 38, -12, Z.blau2, AUS); box(28, -19, 37, -13, mi(Z.holz, Z.amber, 0.35), LICHT, 0.10 + 0.55 * fz); box(40, -19, 42, -13, mi(Z.holz, Z.amber, 0.3), LICHT, 0.08 + 0.45 * fz); q(33, -19, Z.weiss, LICHT, fz); q(33, -18, Z.amberhell, LICHT, 0.9 * fz);
-    const daheim = z.tisch > 0.5; if (!z.schlaf && !(daheim && W >= 150)) { const nick = Math.sin(t * 0.7) > 0.86 ? 1 : 0; feld('du', X(26), Y(26, -21), X(43), Y(43, -8)); bild(MENSCH, 29 + (Math.sin(t * 0.13) > 0.4 ? 1 : 0), -18 + nick, { k: lin('#26364f'), h: Z.haut, e: Z.schwarz, w: Z.weiss, b: lin('#33588a') }, LICHT, 0.50 + 0.2 * puls); }
+    const daheim = z.tisch > 0.5; if (!z.schlaf && !daheim) { const nick = Math.sin(t * 0.7) > 0.86 ? 1 : 0; feld('du', X(26), Y(26, -21), X(43), Y(43, -8)); bild(MENSCH, 29 + (Math.sin(t * 0.13) > 0.4 ? 1 : 0), -18 + nick, { k: lin('#26364f'), h: Z.haut, e: Z.schwarz, w: Z.weiss, b: lin('#33588a') }, LICHT, 0.50 + 0.2 * puls); }
     for (let v = -19; v <= -13; v++) q(35, v, Z.blau2, AUS);
     // Ketone: blaue Funken steigen aus dem Kessel zur Lampe im Steuerhaus
     if (z.keton > 0.05) for (let i = 0; i < 4; i++) { if (ha(i, 71) > z.keton * 1.1) continue; const f = fr(t / 5.5 + i / 4), v = -1 - f * 17; q(24, v, Z.keton, LICHT, 1); q(24, v + 1, Z.keton, LICHT, 0.45); lampe(24, v, 6, Z.keton, 0.5, [0, 0, 0, 1, 1, 0]); if (f > 0.93) lampe(33, -18, 14, Z.keton, 0.5, [0, 0, 0, 1, 0, 0]); }
@@ -271,7 +278,7 @@ export class Boot {
     const LF: F[] = [Z.teal, Z.amber, Z.keton, Z.rosa];
     z.lampen.forEach((k, i) => { const u = 57 + i * 10, f = (u - 48) / 50, sch = Math.round(Math.sin(t * 1.1 + i * 1.7) * (0.3 + 0.9 * z.hunger + 0.4 * z.wind)), v = Math.round(-37 + 19 * f + 14 * f * (1 - f)) + 1, c = LF[i]!, an = k * (i === 3 ? 0.55 + 0.45 * Math.sin(t * 2.3 + 2 * Math.sin(t * 0.9)) : 0.94 + 0.06 * Math.sin(t * 1.9 + i)); q(u, v, Z.eisen, AUS); for (let y = 1; y <= 3; y++) for (let x = -1; x <= 1; x++) { const kern = x === 0 && y === 2; q(u + x + sch, v + y, an > 0.03 ? (kern ? mi(c, Z.weiss, 0.75) : c) : mal(Z.glas, 0.25), an > 0.03 ? LICHT : AUS, an > 0.03 ? (kern ? 1.1 : 0.75) * (0.25 + 0.75 * an) : 0); } q(u + sch, v + 4, Z.eisen, AUS); feld(`laterne${i}` as Ding, X(u) - 2, Y(u, v) - 1, X(u) + 2, Y(u, v) + 5); lampe(u, v + 2, 17, c, an * 0.75, [0.10, 0.12, 0.10, 1, 0.1, 0]); });
 
-    if (Math.abs(weg) < 4) { const a = X(97), b = Y(97, -15), c = Math.round(W / 2) + 61 + Math.round(weg), d = kai - 3; for (let x = a; x <= c; x++) { const f = (x - a) / Math.max(1, c - a); mix(x, Math.round(b + (d - b) * f + 5 * f * (1 - f)), Z.creme2, 0.75); } }
+    if (Math.abs(weg) < 4) { const a = X(97), b = Y(97, -15), c = Math.round(W / 2) - schwenk + 61 + Math.round(weg), d = kai - 3; for (let x = a; x <= c; x++) { const f = (x - a) / Math.max(1, c - a); mix(x, Math.round(b + (d - b) * f + 5 * f * (1 - f)), Z.creme2, 0.75); } }
     // An Deck: Korb mit Essen, Luke zum Laderaum, Katze
     if (z.korb > 0.02) {
       const d = Math.round(RELING[58]!) - 1, g = 0.35 * wach[0], kiste = lin('#9a6a40'), brot = lin('#d79a52'), brot2 = lin('#f0c07a'), tom = lin('#e0503f'), kaese = lin('#f6cf5a');
@@ -283,13 +290,13 @@ export class Boot {
     }
     const luke = wach[2] * (z.korb > 0.1 ? 0 : 1), ld = Math.round(DECK[70]!); for (let u = 64; u <= 76; u++) { const zu = Math.abs(u - 70) > 6.4 * luke; if (zu) { q(u, ld - 1, Z.holz2, AUS); } else { q(u, ld, Z.amberhell, LICHT, 0.6); q(u, ld + 1, Z.amber, LICHT, 0.5); } }
     lampe(70, ld - 1, 22, Z.amber, 0.75 * luke, [0.06, 0.06, 0, 1, 0.3, 0]);
-    const fk = { w: Z.weiss, o: lin('#d98a4a'), t: Z.creme2, k: Z.schwarz }; if (daheim && W >= 150) { sprite(KATZE_SITZT, Math.round(W / 2) + 51, kai - 7, fk, AUS, 0, true); feld('katze', Math.round(W / 2) + 51, kai - 8, Math.round(W / 2) + 58, kai); } else if (z.hunger > 0.45) { const v = Math.round(RELING[82]!) - 7; bild(Math.sin(t * 2.4) > 0.3 ? KATZE_SITZT : KATZE_WEDELT, 80, v, fk, AUS, 0, true); feld('katze', X(80), Y(80, v), X(87), Y(87, v + 7)); } else { const ruht = z.schlaf || Math.sin(t * 0.37) > -0.2; bild(Math.sin(t * 1.5) > 0 ? KATZE_SCHLAEFT : KATZE_ATMET, 29, -30, ruht ? { ...fk, k: Z.creme2 } : fk, AUS); feld('katze', X(29), Y(29, -31), X(41), Y(41, -25)); }
+    const fk = { w: Z.weiss, o: lin('#d98a4a'), t: Z.creme2, k: Z.schwarz }; if (daheim) { const x = Math.round(W / 2) - schwenk + 51; sprite(KATZE_SITZT, x, kai - 7, fk, AUS, 0, true); feld('katze', x, kai - 8, x + 7, kai); } else if (z.hunger > 0.45) { const v = Math.round(RELING[82]!) - 7; bild(Math.sin(t * 2.4) > 0.3 ? KATZE_SITZT : KATZE_WEDELT, 80, v, fk, AUS, 0, true); feld('katze', X(80), Y(80, v), X(87), Y(87, v + 7)); } else { const ruht = z.schlaf || Math.sin(t * 0.37) > -0.2; bild(Math.sin(t * 1.5) > 0 ? KATZE_SCHLAEFT : KATZE_ATMET, 29, -30, ruht ? { ...fk, k: Z.creme2 } : fk, AUS); feld('katze', X(29), Y(29, -31), X(41), Y(41, -25)); }
     if (z.schlaf) for (let i = 0; i < 2; i++) { const f = fr(t / 6 + i / 2), x = X(41) + Math.round(f * 5), y = Y(41, -31) - Math.round(f * 7), k = 0.8 * Math.sin(Math.PI * f), n = f > 0.5 ? 2 : 1; for (let a = 0; a <= n; a++) { mix(x + a, y, [0.85, 0.9, 1], k); mix(x + a, y + n, [0.85, 0.9, 1], k); mix(x + n - a, y + a, [0.85, 0.9, 1], k); } }
 
     // 4. Licht
     const wm = flamme; lampe(22, 5, 30, mi(wm, Z.glut, 0.35), 1.15 * glut, [0, 0, 0.30, 0.10, 1, 0]); lampe(40, 4, 17, Z.zucker, 0.10 + 0.75 * wach[1], [0, 0, 0.1, 0, 1, 0]); lampe(63, 5, 32, Z.amber, 0.06 + 0.95 * wach[2] * (rest > 0.3 ? 1 : 0.3), [0, 0, 0.40, 0, 1, 0]);
     lampe(33, -17, 24, Z.amber, 0.75 * fz, [0.04, 0.05, 0.04, 1, 0, 0]); lampe(86, 1, 10, Z.amber, z.schlaf ? 0.35 : 0.12, [0, 0, 0.1, 0, 1, 0]);
-    for (const [x, y] of laternen) lichter.push({ x, y, r: 26, c: [1, 0.62, 0.28], i: 0.8 * nacht, m: [0.14, 0.12, 0.10, 0.9, 0, 0] });
+    for (const [x, y, r, i] of laternen) lichter.push({ x, y, r, c: [1, 0.62, 0.28], i: i * nacht, m: [0.14, 0.12, 0.10, 0.9, 0, 0] });
     for (const l of lichter) { const x0 = Math.max(0, l.x - l.r), x1 = Math.min(W - 1, l.x + l.r), a0 = Math.max(0, l.y - l.r), a1 = Math.min(H - 1, l.y + l.r); for (let y = a0; y <= a1; y++) for (let x = x0; x <= x1; x++) { const i = y * W + x, m = l.m[S[i]!]!; if (!m) continue; const d = Math.hypot(x - l.x, (y - l.y) * 1.12) / l.r; if (d >= 1) continue; const f = Math.floor((1 - d) ** 1.7 * 7 + by(x, y)) / 7, k = f * l.i * m; LI[i * 3] = LI[i * 3]! + l.c[0] * k; LI[i * 3 + 1] = LI[i * 3 + 1]! + l.c[1] * k; LI[i * 3 + 2] = LI[i * 3 + 2]! + l.c[2] * k; } }
     const dn = mi(mi(hf[4]!, [0.72, 0.75, 0.78], 0.5), [0.075, 0.105, 0.17], nacht); const tag = 1 - nacht, um: F = mi([0.19, 0.24, 0.42], mi([1.02, 0.98, 0.92], hf[4]!, 0.25), tag), in_: F = mi([0.13, 0.12, 0.17], [0.42, 0.40, 0.40], tag);
 
@@ -305,13 +312,16 @@ export class Boot {
       if (blick != null) { b(ort, 0.35, 1); b(blick, 1, 1); } else b(ort, 1, 1);
     }
 
-    // 5. Ausgabe
+    // 5. Ausgabe. Wird etwas erklärt, tritt der Rest zurück.
+    const fo = z.fokus && z.fokus.k > 0.01 ? this.felder.filter((f) => f.d === z.fokus!.d) : [], blende = (x: number, y: number) => { let d = 99; for (const f of fo) d = Math.min(d, Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.y0 - y, 0, y - f.y1))); const f = Math.min(1, Math.floor(kl((d - 1) / 8) * 5 + by(x, y)) / 5); return 1 + z.fokus!.k * ((0.08 + 0.40 * nacht) * (1 - f) - 0.66 * f); };
+    const dq = dn.map(Math.sqrt) as unknown as F; // Dunst mischt sich fürs Auge gleichmäßig, sonst stehen dunkle Punkte im hellen Schleier
     const aus = (O: Uint8ClampedArray, A: Float32Array, S: Uint8Array, G: Float32Array, nur: Uint8Array | null) => { for (let i = 0, y = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
       if (nur && !nur[i]) { O[i * 4 + 3] = 0; continue; }
       const s = S[i]!, g = G[i]!; let r = A[i * 3]!, gr = A[i * 3 + 1]!, b = A[i * 3 + 2]!; const l0 = LI[i * 3]!, l1 = LI[i * 3 + 1]!, l2 = LI[i * 3 + 2]!;
       if (s === AUS) { r *= um[0] + l0 + g; gr *= um[1] + l1 + g; b *= um[2] + l2 + g; } else if (s === INNEN) { r *= in_[0] + l0 + g; gr *= in_[1] + l1 + g; b *= in_[2] + l2 + g; } else if (s === LICHT) { r *= g; gr *= g; b *= g; } else { r += l0 * 0.35; gr += l1 * 0.35; b += l2 * 0.35; }
-      if (z.nebel > 0.02 && s !== INNEN && s !== LICHT && s !== TIEF) { const n = rausch(x * 0.03 + t * 0.05, y * 0.11) * 0.7 + rausch(x * 0.08 - t * 0.03, y * 0.22 + 5) * 0.3, k = z.nebel * (s === AUS && nur ? 0.42 : 0.95) * (0.45 + 0.75 * n) * (1 - 0.45 * kl((hz - 6 - y) / hz)), q = Math.floor(kl(k) * 8 + by(x, y)) / 8; r += (dn[0] - r) * q; gr += (dn[1] - gr) * q; b += (dn[2] - b) * q; }
-      const d = (by(x, y) - 0.5) * 0.028; O[i * 4] = 255 * Math.min(1, Math.sqrt(r) + d); O[i * 4 + 1] = 255 * Math.min(1, Math.sqrt(gr) + d); O[i * 4 + 2] = 255 * Math.min(1, Math.sqrt(b) + d); O[i * 4 + 3] = 255;
+      r = Math.sqrt(r); gr = Math.sqrt(gr); b = Math.sqrt(b);
+      if (z.nebel > 0.02 && s !== INNEN && s !== LICHT && s !== TIEF) { const n = rausch(x * 0.03 + t * 0.05, y * 0.11) * 0.7 + rausch(x * 0.08 - t * 0.03, y * 0.22 + 5) * 0.3, k = z.nebel * (s === AUS && nur ? 0.42 : 0.95) * (0.45 + 0.75 * n) * (1 - 0.45 * kl((hz - 6 - y) / hz)), q = Math.floor(kl(k) * 14 + by(x, y)) / 14; r += (dq[0] - r) * q; gr += (dq[1] - gr) * q; b += (dq[2] - b) * q; }
+      if (fo.length) { const k = Math.sqrt(blende(x, y)); r *= k; gr *= k; b *= k; } const d = (by(x, y) - 0.5) * 0.028; O[i * 4] = 255 * Math.min(1, r + d); O[i * 4 + 1] = 255 * Math.min(1, gr + d); O[i * 4 + 2] = 255 * Math.min(1, b + d); O[i * 4 + 3] = 255;
     } };
     aus(this.hinten, this.a1, this.s1, this.g1, null); aus(this.vorn, A, S, G, V);
     if (z.schnee > 0.02 || z.regen > 0.02) { const setze = (x: number, y: number, c: number, k: number, O = this.vorn) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const i = (y * W + x) * 4; if (!O[i + 3]) { O[i] = O[i + 1] = O[i + 2] = c; O[i + 3] = 255 * k; return; } O[i] = O[i]! + (c * 1.0 - O[i]!) * k; O[i + 1] = O[i + 1]! + (c - O[i + 1]!) * k; O[i + 2] = O[i + 2]! + (Math.min(255, c * 1.03) - O[i + 2]!) * k; };
