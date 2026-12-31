@@ -109,7 +109,7 @@ export function urteil(s: State, today: string, l: Lage): Urteil {
 }
 
 // --- Wechsel --------------------------------------------------------------
-export interface Fund { id: string; status: string; r: number }
+export interface Fund { id: string; status: string; r: number; n?: number; je?: number }
 /** Zeigen die eigenen Muster klar auf einen Hebel, kommt der zuerst. */
 function erster(id: KursId, funde: readonly Fund[]): string {
   const klar = (x: string) => funde.some((f) => f.id === x && f.status === 'klar' && f.r > 0);
@@ -172,6 +172,19 @@ export const meldetLicht = (s: State) => s.modules.schlaf && s.reminders.schritt
 
 /** Nach so vielen Tagen wird verglichen: beim ersten Versuch sieben, bei jedem weiteren mit demselben Hebel eine Woche länger, höchstens drei. */
 export const frist = (k: Kurs) => 7 * (1 + Math.min(2, k.log.filter((x) => x.id === k.id && x.hebel === k.hebel && x.von >= k.seit).length));
+/** Der Morgen zieht den Abend nach, aber langsam: In der Studie dauerte es drei Wochen. Nach einer Woche steckt der Unterschied meist noch im Rauschen, und ein guter Hebel flöge zu früh raus. */
+export const GEDULD = 21;
+/** Um wie viele Minuten das Aufstehen früher liegt als in den Nächten vor dem Hebel. */
+export function vorgerueckt(s: State, today: string): number {
+  const k = s.kurs; if (!k) return 0;
+  const wach = (bis: string, n: number) => nights(s.sleep, bis, n).filter((q): q is Night => !!q && !freieNacht(s, addDays(q.day, -1))).map((q) => q.wake).slice(-7), vor = wach(k.ab, 12), nach = wach(today, Math.min(14, daysBetween(k.ab, today)));
+  return vor.length >= 3 && nach.length >= 4 ? Math.round(median(vor) - median(nach)) : 0;
+}
+/** Rückt das Aufstehen vor, ist der Hebel richtig, auch wenn das Einschlafen noch nicht folgt. */
+export function geduld(s: State, today: string): boolean {
+  const k = s.kurs; if (!k || k.id !== 'rhythmus' || hebelVon(k).id !== 'morgen' || daysBetween(k.ab, today) >= GEDULD) return false;
+  const { tage, mit } = dabei(s, today); return vorgerueckt(s, today) >= (tage > 0 && mit / tage >= 0.35 ? 15 : 30);
+}
 /** Einmal am Tag oder wenn neue Messwerte da sind: Stimmt der Kurs noch? Ändert nichts, wenn alles bleibt. */
 export function pruefe(alt0: State, today: string, funde: readonly Fund[] = []): State {
   if (!alt0.ready) return alt0;
@@ -190,7 +203,7 @@ export function pruefe(alt0: State, today: string, funde: readonly Fund[] = []):
   if (!K.mess || ab < frist(k) || tage < 5) return s;
   const w = urteil(s, today, l);
   if (w.u === 'besser') return mitgemacht ? { ...s, kurs: { ...k, ab: today, vorher: w.nachher, neu: true, log: [...k.log, eintrag(k, today, l, 'wirkt', w)].slice(-40) } } : s;
-  if (mitgemacht && w.u === 'unklar') return s;
+  if ((mitgemacht && w.u === 'unklar') || geduld(s, today)) return s;
   const i = K.hebel.findIndex((h) => h.id === k.hebel), neu = K.hebel[(i + 1) % K.hebel.length]!;
   return neu.id === k.hebel ? s : setzeKurs(s, today, k.id, l, { hebel: neu.id, warum: mitgemacht ? 'half-nicht' : 'kam-nicht-an', selbst: !!k.selbst, urteil: w });
 }
@@ -285,6 +298,16 @@ export function karte(s: State, today: string): { kopf: string; text: string } {
   }
   return { kopf: `${k.log.length ? 'Neuer Kurs' : 'Dein Kurs'}: ${name}`, text: `${grund(k.id, lage(s, today))}\n\n${dann}` };
 }
+/** Welche Frage der Muster-Suche zu welchem Hebel gehört und wie die Antwort heißt. */
+const EIGEN: Record<string, readonly [string, string]> = {
+  'rhythmus.morgen': ['wake-bed-1', 'Eine Stunde früher auf heißt am selben Abend'],
+  'rhythmus.essen': ['last-bed-1', 'Eine Stunde früher zuletzt gegessen heißt am selben Abend'],
+};
+/** Was die eigenen Daten zu diesem Hebel sagen, sobald es sicher und groß genug ist. */
+export function eigen(k: Pick<Kurs, 'id' | 'hebel'>, funde: readonly Fund[]): string | null {
+  const e = EIGEN[`${k.id}.${k.hebel}`], f = e && funde.find((x) => x.id === e[0]);
+  return e && f && f.status === 'klar' && f.r > 0 && (f.je ?? 0) >= 5 ? `Bei dir gemessen: ${e[1]} ${fmtDur(f.je!)} früher eingeschlafen (${f.n} Tage).` : null;
+}
 /** Der Messwert zum Kurs, so frisch wie möglich. Früher und länger als sonst wird benannt, der Rest nicht. */
 export function stand(s: State, today: string, l: Lage = lage(s, today)): string {
   const k = s.kurs; if (!k) return '';
@@ -300,6 +323,16 @@ export function stand(s: State, today: string, l: Lage = lage(s, today)): string
 }
 export const wertText = (m: Mess | null, v: number | null) => (v == null || !m ? '–' : m === 'bett' ? zeit(v) : m === 'dauer' ? fmtDur(v) : m === 'spaet' ? `${v} von 7` : m === 'schritte' ? int(v) : `${v > 0 ? '+' : '−'}${kg(Math.abs(v))} kg`);
 export const AUSGANG: Record<Ausgang, string> = { geschafft: 'geschafft', wirkt: 'hat sich bewegt', 'half-nicht': 'gemacht, nichts bewegt', 'kam-nicht-an': 'kam nicht an', dringender: 'etwas war dringender', stumm: 'keine Zahlen mehr', selbst: 'selbst gewechselt' };
+/** Wann die App das nächste Mal vergleicht und was dann passiert. */
+export function ausblick(s: State, today: string): string {
+  const k = s.kurs; if (!k || !KURSE[k.id].mess) return '';
+  const ab = daysBetween(k.ab, today), bis = Math.max(0, frist(k) - ab), in_ = (n: number) => `In ${n} ${n === 1 ? 'Tag' : 'Tagen'}`;
+  if (k.id === 'rhythmus' && hebelVon(k).id === 'morgen' && frist(k) < GEDULD) {
+    if (bis > 0) return `${in_(bis)} schaut die App, ob das Aufstehen vorrückt. Wenn ja, bleibt es dabei: Der Abend folgt langsamer, er hat drei Wochen. Wenn nein, kommt ein anderer Hebel.`;
+    if (geduld(s, today)) return `Das Aufstehen liegt ${fmtDur(vorgerueckt(s, today))} früher als am Anfang, also bleibt es dabei. Der Abend folgt langsamer. ${in_(GEDULD - ab)} vergleicht die App auch ihn.`;
+  }
+  return `${bis > 0 ? `${in_(bis)} vergleicht die App.` : 'Die App vergleicht, sobald genug Tage da sind.'} Hat sich etwas bewegt, bleibt es so. Sonst kommt ein anderer Hebel.`;
+}
 /** Was gerade zählt, als kurze Liste. */
 export const zaehlt = (s: State): { art: Art; name: string }[] => (s.kurs ? hebelVon(s.kurs).fordert.map((art) => ({ art, name: SCHRITTE[art].name })) : []);
 

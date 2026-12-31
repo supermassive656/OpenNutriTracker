@@ -115,9 +115,13 @@ ok('Muster: gefunden, mit Bild belegt, eigene Charts gebaut und gemerkt, Karte f
   const frei = blatt.getByRole('switch', { name: /^Heute zählt nicht/ }); await frei.click(); await page.keyboard.press('Escape'); assert.equal(await step(), 'Heute zählt nicht.'); await zeile.click(); await frei.click(); assert.notEqual(await page.locator('.jetzt h2').innerText(), 'Heute zählt nicht.');
   await btn('Anderen Kurs wählen').click(); await blatt.getByRole('radio', { name: 'Mehr gehen' }).click(); assert.match(await blatt.innerText(), /^Mehr gehen[\s\S]*selbst gewählt/); await blatt.getByRole('button', { name: 'Gemacht' }).click(); assert.match(await blatt.innerText(), /Gehen\s+heute gemacht/); await btn('App entscheiden lassen').click(); assert.match(await blatt.innerText(), /^Früher schlafen/); assert.doesNotMatch(await blatt.innerText(), /selbst gewählt/);
   const nz = blatt.getByRole('switch', { name: /^Nutzung mitschreiben/ }); await nz.click(); await page.keyboard.press('Escape'); await at('2027-01-20T13:40:00'); await page.getByRole('navigation').getByRole('button', { name: 'Schlaf' }).click(); s = await st(); assert.equal(s.nutzung, false); assert.ok(!s.spur['2027-01-20'].wo.schlaf); assert.ok(!s.spur['2027-01-20'].auf.includes(520));
+  // Mit den Nächten vom Winter davor zeigt das Blatt, wie es damals weiterging
+  const j = structuredClone(x), t0 = Date.UTC(2025, 9, 1, 22), tage = Math.round((Date.UTC(2027, 0, 14, 22) - t0) / 864e5); j.sleep = [...Array.from({ length: tage }, (_, i) => { const d = new Date(t0 + i * 864e5), spaet = d.getUTCMonth() === 11 || d.getUTCMonth() === 0 || (d.getUTCMonth() === 1 && d.getUTCDate() < 15) ? 320 : 45, bed = d.getTime() + (spaet + ((i * 37) % 31)) * 6e4; return { bed: new Date(bed).toISOString(), wake: new Date(bed + 465 * 6e4).toISOString(), min: 450, src: 'garmin' }; }), ...x.sleep];
+  await page.waitForTimeout(450); await setzen(j); await at('2027-01-20T11:30:00'); await kk.waitFor(); await kk.getByRole('button', { name: 'Alles klar' }).click(); await zeile.click(); assert.match(await blatt.innerText(), /Wie es damals weiterging\s+Das hattest du schon: vor einem Jahr 04:\d\d, (vier|fünf) Wochen später 00:\d\d\./);
+  const jahre = blatt.getByRole('img', { name: /Jahre davor$/ }); await jahre.scrollIntoViewIfNeeded(); const jb = await jahre.boundingBox(); await page.mouse.click(jb.x + jb.width * 0.8, jb.y + jb.height / 2); assert.match(await blatt.innerText(), /Um den \d+\. (Feb|März|Apr)\w*\.?: vor einem Jahr \d\d:\d\d/); await page.keyboard.press('Escape');
   await setzen(alt); await at('2027-01-03T12:06:00');
 }
-ok('Kurs: aus den Nächten erkannt, kleinster Schritt zuerst, freier Tag, eigene Wahl, Nutzung abschaltbar');
+ok('Kurs: aus den Nächten erkannt, kleinster Schritt zuerst, freier Tag, eigene Wahl, Nutzung abschaltbar, die Jahre davor');
 
 // Nachrichten von Claude: Sie kommen bei jedem Öffnen, auch wenn der letzte Abgleich erst eine Minute her ist
 {

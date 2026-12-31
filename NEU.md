@@ -1,3 +1,3 @@
-Die App hat jetzt einen Kurs: Sie sucht in deinen Zahlen den einen Engpass, fordert nur dafür etwas und lässt den Rest ruhen. Bewegt sich nichts, probiert sie einen anderen Hebel.
+Der Kurs vergleicht dich jetzt mit dir selbst. Sind Nächte aus früheren Jahren da, zeigt sein Blatt, wie es damals um diese Zeit weiterging. Belegen deine eigenen Daten einen Hebel, steht die Zahl dabei.
 
-Jeder Schritt fängt winzig an und wächst erst, wenn er klappt. Was liegen bleibt, wird kleiner oder kommt in anderer Form wieder.
+Rückt das Aufstehen vor, hat der Abend drei Wochen Zeit, bevor ein anderer Hebel kommt. Die Muster-Suche rechnet mit bis zu drei Jahren und lässt weg, was messbar, aber winzig ist.

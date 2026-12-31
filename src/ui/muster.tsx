@@ -1,7 +1,8 @@
 // Muster: was die App in den Daten gefunden hat, was sie geprüft und nicht gefunden hat, und Charts zum Selberbauen.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Mid, Muster as M, Table } from '../core/muster';
-import { MEASURES, dots, natural, pair, weekdays, weeks } from '../core/muster';
+import { MEASURES, dots, ende, natural, pair, weekdays, weeks } from '../core/muster';
+import { int } from '../core/time';
 import type { ChartPick } from '../core/state';
 import { muster, open, say, seenMuster, setCharts, state } from '../app/store';
 import { Btn, Chips, Icon, Platte, Row, Sheet } from './kit';
@@ -10,10 +11,12 @@ import { MAP, U, drawMap, mapTiles } from './acht';
 import { Leinwand } from './leinwand';
 
 const label = (m: M) => (m.status === 'klar' ? (m.note ? 'Klar, aber erklärbar' : 'Klar') : 'Hinweis');
-const beleg = (m: M) => (m.status === 'hinweis' ? 'Das kann noch Zufall sein. Mehr Tage klären es.' : m.kind === 'paar' ? `${m.n} ${m.unit}, in der ersten und in der zweiten Hälfte gleich.` : m.kind === 'verlauf' ? `${m.n} Wochen verglichen.` : '');
+const beleg = (m: M) => (m.status === 'hinweis' ? 'Das kann noch Zufall sein. Mehr Tage klären es.' : m.kind === 'paar' ? `${int(m.n)} ${m.unit}, in der ersten und in der zweiten Hälfte gleich.` : m.kind === 'verlauf' ? `${m.n} Wochen verglichen.` : '');
 
 function Bild({ m, t }: { m: M; t: Table }) {
-  return m.kind === 'paar' ? <Streu t={t} a={m.a!} b={m.b} lag={m.lag} /> : m.kind === 'woche' ? <Wochentage t={t} b={m.b} /> : <Verlauf t={t} b={m.b} split={m.split} />;
+  // Beim Verlauf nur die Wochen, die auch verglichen wurden.
+  const w = m.kind === 'verlauf' ? weeks(t, m.b)[0] : undefined;
+  return m.kind === 'paar' ? <Streu t={t} a={m.a!} b={m.b} lag={m.lag} /> : m.kind === 'woche' ? <Wochentage t={t} b={m.b} paar /> : <Verlauf t={w ? ende(t, t.days.length - t.days.indexOf(w.from)) : t} b={m.b} split={m.split} />;
 }
 /** Eine gefundene Regel. Zugeklappt nur der Satz, aufgeklappt mit Bild und Beleg. */
 function Fund({ m, t, auf }: { m: M; t: Table; auf: boolean }) {
@@ -45,8 +48,7 @@ function Bauen({ t: full }: { t: Table }) {
   const have = (m: Mid) => full.v[m].filter((v) => v != null).length, da = (m: Mid) => have(m) >= 7, ids = Object.keys(MEASURES) as Mid[], first = ids.find(da);
   const [y, setY] = useState<Mid>(da('sleep') ? 'sleep' : first ?? 'sleep'), [x, setX] = useState<X>('wochentag'), [folgt, setFolgt] = useState(false), [days, setDays] = useState(0), top = useRef<HTMLHeadingElement>(null);
   const saved = state.value.muster.charts, xm = x === 'datum' || x === 'wochentag' ? null : x, same = !!xm && MEASURES[xm].night === MEASURES[y].night, lag: 0 | 1 = !xm ? 0 : same ? (folgt || xm === y ? 1 : 0) : natural(xm, y);
-  // Ein kürzerer Zeitraum ist einfach das Ende der Tabelle.
-  const n = full.days.length, cut = days && days < n ? days : n, t: Table = { days: full.days.slice(-cut), frei: full.frei.slice(-cut), v: Object.fromEntries(ids.map((k) => [k, full.v[k].slice(-cut)])) as Table['v'] };
+  const n = full.days.length, cut = days && days < n ? days : n, t = ende(full, cut);
   const pick = (c: ChartPick) => c.y === y && c.x === x && c.lag === lag, on = saved.some(pick), enough = xm ? dots(t, xm, y, lag).length >= 5 : t.v[y].filter((v) => v != null).length >= 5, satz = enough ? urteil(t, y, x, lag) : '';
   if (!first) return <p class="leer">Sobald eine Woche Daten da ist, kannst du hier Charts bauen.</p>;
   return <>
@@ -56,7 +58,7 @@ function Bauen({ t: full }: { t: Table }) {
       <Wahl label="je nach" value={x} list={[['datum', 'Datum', true], ['wochentag', 'Wochentag', true], ...ids.map((k): [string, string, boolean] => [k, MEASURES[k].name, da(k)])]} set={(v) => setX(v as X)} />
     </div>
     {same && xm !== y && <Chips label="Abstand" list={MEASURES[y].night ? [[0, 'Dieselbe Nacht'], [1, 'Nacht darauf']] : [[0, 'Am selben Tag'], [1, 'Tag darauf']]} value={lag} set={(v) => setFolgt(v === 1)} />}
-    {n > 35 && <Chips label="Zeitraum" list={[[28, '4 Wochen'], ...(n > 90 ? [[84, '12 Wochen'] as const] : []), [0, 'Alles']]} value={days} set={setDays} />}
+    {n > 35 && <Chips label="Zeitraum" list={[[28, '4 Wochen'], ...(n > 90 ? [[84, '12 Wochen'] as const] : []), ...(n > 400 ? [[364, '1 Jahr'] as const] : []), [0, 'Alles']]} value={days} set={setDays} />}
     <div>{!enough ? <p class="leer">Davon gibt es noch zu wenige gemeinsame Tage.</p> : xm ? <Streu key={`${xm}${y}${lag}${cut}`} t={t} a={xm} b={y} lag={lag} /> : x === 'datum' ? <Verlauf key={`d${y}${cut}`} t={t} b={y} /> : <Wochentage key={`w${y}${cut}`} t={t} b={y} />}</div>
     {satz && <p>{satz}</p>}
     <Btn icon={on ? 'haken' : 'plus'} onClick={() => { setCharts(on ? saved.filter((c) => !pick(c)) : [...saved, { y, x, lag }]); say(on ? 'Chart entfernt.' : 'Chart gemerkt.'); }}>{on ? 'Gemerkt' : 'Chart merken'}</Btn>
@@ -80,12 +82,12 @@ export function MusterBlatt() {
   useEffect(() => seenMuster(list.filter((m) => m.status === 'klar').map((m) => m.id)), []);
   return <Sheet title="Muster" voll>
     <Karte list={list} n={n} sel={sel} set={setSel} />
-    <p class="leer">{sel ? <>Nur {MEASURES[sel].name}. <button type="button" class="link" onClick={() => setSel(null)}>Alles zeigen</button></> : asked ? `${t.days.length} Tage, ${asked} Fragen geprüft. Gold ist klar, Weiß noch unsicher. Ob das eine die Ursache des anderen ist, kann die App nicht wissen.` : 'Die Felder füllen sich mit jedem Tag. Ab 20 Tagen sucht die App nach Mustern in Schlaf, Bewegung, Fasten, Essen und Gewicht.'}</p>
+    <p class="leer">{sel ? <>Nur {MEASURES[sel].name}. <button type="button" class="link" onClick={() => setSel(null)}>Alles zeigen</button></> : asked ? `${int(t.days.length)} Tage, ${asked} Fragen geprüft. Gold ist klar, Weiß noch unsicher. Ob das eine die Ursache des anderen ist, kann die App nicht wissen.` : 'Die Felder füllen sich mit jedem Tag. Ab 20 Tagen sucht die App nach Mustern in Schlaf, Bewegung, Fasten, Essen und Gewicht.'}</p>
     {klar.length > 0 && <div class="funde">{klar.map((m, i) => <Fund key={m.id} m={m} t={t} auf={i === 0 && !sel} />)}</div>}
     {hin.length > 0 && <><h3>Noch unsicher</h3><div class="funde">{hin.map((m) => <Fund key={m.id} m={m} t={t} auf={false} />)}</div></>}
     {sel && !klar.length && !hin.length && <p>{n(sel) < 20 ? `Hier sind erst ${n(sel)} von 20 Tagen da.` : 'Hier hat die App noch nichts gefunden.'}</p>}
     {!sel && <Bauen t={t} />}
-    {nix.length > 0 && <div><h3>Geprüft, nichts gefunden</h3><div class="liste schmal">{nix.map((m) => <Row key={m.id} title={m.frage} value={`${m.n} ${m.unit}`} />)}</div></div>}
+    {nix.length > 0 && <div><h3>Geprüft, nichts gefunden</h3><div class="liste schmal">{nix.map((m) => <Row key={m.id} title={m.frage} sub={m.klein ? `Zu klein, um zu zählen. ${m.kind === 'paar' ? m.detail : m.title}` : undefined} value={`${int(m.n)} ${m.unit}`} />)}</div></div>}
     {!sel && warten.length > 0 && <div><h3>Fehlen noch Tage</h3><div class="liste schmal">{warten.map((m) => <Row key={m} title={MEASURES[m].name} value={`${n(m)} von 20 ${DATIV[MEASURES[m].night ? 'Nächte' : 'Tage']}`} />)}</div></div>}
     <Btn art="leise" onClick={() => setWie(!wie)}>{wie ? 'Weniger' : 'So rechnet die App'}</Btn>
     {wie && <ul class="regeln">
@@ -94,7 +96,7 @@ export function MusterBlatt() {
       <li>Verglichen werden Ränge und Mediane. Ein verrückter Tag verschiebt nichts (Spearman, Theil-Sen, Wilcoxon).</li>
       <li>Tage, die ihrem Vortag ähneln, zählen weniger.</li>
       <li>Klar heißt: kaum mit Zufall zu erklären und in beiden Hälften gleich. An 500 erfundenen Menschen ohne jedes Muster schlug das bei etwa 5 von 100 falsch an.</li>
-      <li>Schwache Zusammenhänge übersieht die App eher, als dass sie welche erfindet.</li>
+      <li>Schwache Zusammenhänge übersieht die App eher, als dass sie welche erfindet. Ab einem Jahr Daten erkennt sie auch schwächere. Was messbar, aber winzig ist, zählt nicht.</li>
     </ul>}
   </Sheet>;
 }

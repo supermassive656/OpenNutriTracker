@@ -44,7 +44,7 @@ export const MEASURES: Record<Mid, Measure> = {
 
 export interface Table { days: string[]; v: Record<Mid, Row>; frei: boolean[] }
 /** Eine Zeile je Tag. Die Nacht steht bei dem Tag, an dem man aufwacht, davor. */
-export function table(s: State, today: string, max = 400): Table {
+export function table(s: State, today: string, max = 1200): Table {
   const first = [s.sleep[0] && dayKey(s.sleep[0].wake), Object.keys(s.steps).sort()[0], s.meals[0] && dayKey(s.meals[0].t), s.fasts[0] && dayKey(s.fasts[0].start), s.weights[1] && dayKey(s.weights[0]!.t)].filter((d): d is string => !!d && d <= today).sort()[0] ?? today;
   const n = Math.max(1, Math.min(max, daysBetween(first, today) + 1)), days = Array.from({ length: n }, (_, i) => addDays(today, i - n + 1)), at = new Map(days.map((d, i) => [d, i]));
   const empty = (): Row => new Array<number | null>(n).fill(null), v = Object.fromEntries((Object.keys(MEASURES) as Mid[]).map((k) => [k, empty()])) as Record<Mid, Row>;
@@ -61,6 +61,9 @@ export function table(s: State, today: string, max = 400): Table {
   return { days, v, frei: days.map((d) => weekday(d) % 6 === 0) };
 }
 
+/** Ein kürzerer Zeitraum ist einfach das Ende der Tabelle. */
+export const ende = (t: Table, n: number): Table => (n >= t.days.length ? t : { days: t.days.slice(-n), frei: t.frei.slice(-n), v: Object.fromEntries((Object.keys(MEASURES) as Mid[]).map((k) => [k, t.v[k].slice(-n)])) as Table['v'] });
+
 export const shift = (a: Row, lag: number): Row => (lag ? [...a.slice(lag), ...new Array<number | null>(lag).fill(null)] : a);
 /** Wie viele Tage später die zweite Größe zählt: Nach dem Tag kommt die Nacht des nächsten Datums. */
 export const natural = (a: Mid, b: Mid): 0 | 1 => (!MEASURES[a].night && MEASURES[b].night ? 1 : 0);
@@ -74,9 +77,15 @@ export interface Muster {
   id: string; kind: 'paar' | 'woche' | 'verlauf'; a?: Mid; b: Mid; lag: 0 | 1;
   frage: string; title: string; detail: string; note?: string;
   status: Status; n: number; need: number; unit: string; p: number; q: number; r: number; split?: number;
+  je?: number;               // um wie viel sich b ändert, je Einheit von a (MEASURES[a].per)
+  klein?: boolean;           // sicher gemessen, aber zu klein, um etwas zu bedeuten
 }
 /** Anteil falscher Treffer, der hingenommen wird. Geprüft an erfundenen Menschen ohne Muster, siehe tests/muster.test.ts. */
 const KLAR = 0.03, HINWEIS = 0.15, NEED = 20, WEEKS = 8;
+/** Ab einem Jahr Daten ist auch ein schwacher Zusammenhang sicher erkennbar. Was noch darunter liegt, ist dann kein Zufall mehr, aber auch ohne Bedeutung. */
+const LANG = 365, stark = (n: number) => (n >= LANG ? 0.12 : 0.2);
+/** Dasselbe für das Wochenende: Kleinere Unterschiede sind nach einem Jahr zwar messbar, aber egal. */
+const KAUM: Partial<Record<Mid, number>> = { bed: 15, wake: 15, sleep: 15, last: 15, steps: 500, kcal: 100 };
 const PAIRS: readonly (readonly [Mid, Mid, (0 | 1)?])[] = [
   ['bed', 'sleep'], ['sleep', 'steps'], ['steps', 'sleep'], ['steps', 'bed'], ['wake', 'bed', 1], ['sleep', 'sleep', 1],
   ['last', 'bed'], ['last', 'sleep'], ['out', 'bed'], ['train', 'sleep'], ['sleep', 'sweet'], ['sleep', 'kcal'],
@@ -101,8 +110,8 @@ export function pair(t: Table, a: Mid, b: Mid, lag: 0 | 1): Omit<Muster, 'q'> & 
     if (z.p < 0.05 && (!c || c.p > 0.05)) note = 'Gegenprobe: Nach kurzen Nächten bist du an dem Tag länger wach. Umgerechnet auf wache Stunden bleibt vom Unterschied wenig übrig.';
   }
   return {
-    ...base, title: satz(a, b, lag, z.r), detail: `${A.per[1]}: ${B.diff(slope)}.`, note, status: 'nichts', p: z.p, r: z.r,
-    same: Math.abs(z.r) >= 0.2 && z.r1 * sign >= 0.1 && z.r2 * sign >= 0.1 && (!th || (th[2]!.y - th[0]!.y) * sign >= 0),
+    ...base, title: satz(a, b, lag, z.r), detail: `${A.per[1]}: ${B.diff(slope)}.`, note, status: 'nichts', p: z.p, r: z.r, je: slope, ...(n >= LANG && Math.abs(z.r) < stark(n) ? { klein: true } : {}),
+    same: Math.abs(z.r) >= stark(n) && z.r1 * sign >= stark(n) / 2 && z.r2 * sign >= stark(n) / 2 && (!th || (th[2]!.y - th[0]!.y) * sign >= 0),
   };
 }
 
@@ -113,13 +122,15 @@ function weekend(t: Table, b: Mid): Omit<Muster, 'q'> & { same: boolean } {
   const d = [...by.values()].filter(([w, f]) => w.length >= 3 && f.length >= 1).map(([w, f]) => median(f) - median(w)), n = d.length, m = n ? median(d) : 0, h = n >> 1;
   const base = { id: `frei-${b}`, kind: 'woche' as const, b, lag: 0 as const, frage: `${MEASURES[b].name} am Wochenende`, unit: 'Wochen', n, need: Math.max(0, WEEKS - n), r: m };
   if (n < WEEKS) return { ...base, title: base.frage, detail: '', status: 'wenig', p: 1, same: false };
-  const pos = d.filter((x) => x * m > 0).length;
-  return { ...base, title: `Am Wochenende ${MEASURES[b].am(m)}.`, detail: `In ${pos} von ${n} Wochen.`, status: 'nichts', p: signedRank(d), same: median(d.slice(0, h)) * m > 0 && median(d.slice(h)) * m > 0 };
+  const pos = d.filter((x) => x * m > 0).length, kaum = Math.abs(m) < (KAUM[b] ?? 0);
+  return { ...base, title: `Am Wochenende ${MEASURES[b].am(m)}.`, detail: `In ${pos} von ${n} Wochen.`, status: 'nichts', p: signedRank(d), ...(kaum && n >= LANG / 7 ? { klein: true } : {}), same: !kaum && median(d.slice(0, h)) * m > 0 && median(d.slice(h)) * m > 0 };
 }
 
 export interface Block { from: string; to: string; mid: number; v: number[] }
+/** So viele Wochen schaut die Suche nach einem Wechsel zurück. */
+export const WOCHEN = 17;
 /** Mediane je sieben Tage, rückwärts ab heute gezählt. */
-export function weeks(t: Table, b: Mid, max = 17): Block[] {
+export function weeks(t: Table, b: Mid, max = WOCHEN): Block[] {
   const out: Block[] = [], n = t.days.length;
   for (let e = n; e > 0 && out.length < max; e -= 7) { const i = Math.max(0, e - 7), v = t.v[b].slice(i, e).filter(num); if (v.length >= 4) out.unshift({ from: t.days[i]!, to: t.days[e - 1]!, mid: median(v), v }); }
   return out;
@@ -148,7 +159,7 @@ function drift(t: Table, b: Mid): Omit<Muster, 'q'> & { same: boolean } {
 export function findAll(s: State, today: string): { list: Muster[]; t: Table } {
   const t = table(s, today), all = [...PAIRS.map(([a, b, l]) => pair(t, a, b, l ?? natural(a, b))), ...FREI.map((b) => weekend(t, b)), ...DRIFT.map((b) => drift(t, b))];
   const asked = all.filter((m) => m.status !== 'wenig'), q = bh(asked.map((m) => m.p)), rank: Status[] = ['klar', 'hinweis', 'nichts', 'wenig'];
-  asked.forEach((m, i) => { m.status = q[i]! <= KLAR && m.same ? 'klar' : q[i]! <= HINWEIS ? 'hinweis' : 'nichts'; });
+  asked.forEach((m, i) => { m.status = q[i]! <= KLAR && m.same ? 'klar' : q[i]! <= HINWEIS && !m.klein ? 'hinweis' : 'nichts'; if (q[i]! > HINWEIS) delete m.klein; });
   const list = all.map(({ same: _s, ...m }) => ({ ...m, q: m.status === 'wenig' ? 1 : q[asked.findIndex((x) => x.id === m.id)]! }));
   return { list: list.sort((a, b) => rank.indexOf(a.status) - rank.indexOf(b.status) || (a.status === 'wenig' ? a.need - b.need : a.p - b.p)), t };
 }

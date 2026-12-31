@@ -11,8 +11,9 @@ export function since18(iso: string): number {
 
 /** Die Nacht zählt zum Tag des Aufwachens. Die längste Schlafphase gewinnt, Nickerchen fallen weg. */
 export function nights(sleep: Sleep[], today: string, n = 14): (Night | null)[] {
-  const by = new Map<string, Sleep>();
+  const by = new Map<string, Sleep>(), ab = addDays(today, -n - 1); // als Text verglichen, damit Jahre voller alter Nächte nichts kosten
   for (const s of sleep) {
+    if (s.wake < ab) continue;
     const d = dayKey(s.wake, DAY_START_MIN - 120), old = by.get(d);
     // Eine Uhr misst genauer als der Tipp auf "Ich bin auf".
     const rank = (x: Sleep) => (x.src === 'hand' ? 0 : 1);

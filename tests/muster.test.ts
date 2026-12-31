@@ -65,6 +65,26 @@ describe('Muster-Suche', () => {
     }
     expect(a / K).toBeGreaterThan(0.85); expect(b / K).toBeGreaterThan(0.85); expect(c / K).toBeGreaterThan(0.6);
   }, 60_000);
+  /** Nur Nächte und Schritte, dafür über Jahre. `je`: Minuten später eingeschlafen pro Stunde später aufgewacht. */
+  const lang = (seed: number, n: number, o: { je?: number; frei?: number; jahr?: number } = {}): State => {
+    const { n: N } = dice(seed), s = defaults(TODAY); let wach = 480;
+    for (let i = 0; i < n; i++) {
+      const day = addDays(TODAY, i - n + 1), D = parseDay(day), at = (m: number) => new Date(D.getFullYear(), D.getMonth(), D.getDate(), 0, Math.round(m)).toISOString(), free = D.getDay() % 6 === 0, w = (o.jahr ?? 0) * Math.cos((2 * Math.PI * i) / 365);
+      const bed = 60 + w + ((o.je ?? 0) * (wach - 480 - w / 2)) / 60 + 50 * N(); wach = 480 + w / 2 + 50 * N(); s.sleep.push({ bed: at(bed), wake: at(wach), min: Math.round(400 + (free ? o.frei ?? 0 : 0) + 25 * N()), src: 'garmin' }); s.steps[day] = Math.round(Math.max(1500, 9000 + 3000 * N()));
+    }
+    return hydrate(s, TODAY);
+  };
+  it('erfindet auch mit drei Jahren Daten nichts, selbst wenn alles mit den Jahreszeiten schwankt', () => {
+    let falsch = 0; for (let k = 0; k < 24; k++) if (findAll(lang(300 + k * 7919, 1050, { jahr: k % 2 ? 80 : 0 }), TODAY).list.some((m) => m.status === 'klar' && m.kind !== 'verlauf' && m.id !== 'sleep-sleep-1')) falsch++; expect(falsch).toBeLessThanOrEqual(1);
+  }, 60_000);
+  it('erkennt mit Jahren an Daten auch einen schwachen Zusammenhang und seine Größe', () => {
+    const of = (n: number, k: number) => findAll(lang(40 + k * 104729, n, { je: 15 }), TODAY).list.find((m) => m.id === 'wake-bed-1')!, viel = Array.from({ length: 12 }, (_, k) => of(1050, k)), wenig = Array.from({ length: 24 }, (_, k) => of(112, k));
+    expect(viel.filter((m) => m.status === 'klar').length).toBeGreaterThanOrEqual(11); expect(wenig.filter((m) => m.status === 'klar').length).toBeLessThan(12); const je = viel.map((m) => m.je!).sort((a, b) => a - b); expect(je[0]).toBeGreaterThan(7); expect(je[11]).toBeLessThan(22); expect(Math.abs(je[6]! - 15)).toBeLessThan(3);
+  }, 60_000);
+  it('zählt nicht mit, was zwar messbar, aber winzig ist', () => {
+    let klein = 0; for (let k = 0; k < 12; k++) { const m = findAll(lang(70 + k * 104729, 1050, { frei: 9 }), TODAY).list.find((x) => x.id === 'frei-sleep')!; expect(['klar', 'hinweis']).not.toContain(m.status); if (m.klein) klein++; } expect(klein).toBeGreaterThan(8);
+    const kurz = findAll(lang(70, 112, { frei: 9 }), TODAY).list; expect(kurz.some((m) => m.klein)).toBe(false);
+  }, 60_000);
   it('sagt, was noch fehlt, statt mit wenigen Tagen zu raten', () => {
     const { list } = findAll(person(9, 12, { bed: -0.9 }), TODAY); expect(list.every((m) => m.status === 'wenig')).toBe(true);
     const m = list.find((x) => x.id === 'bed-sleep-0')!; expect([m.n, m.need]).toEqual([12, 8]); expect(findAll(defaults(TODAY), TODAY).list.every((x) => x.status === 'wenig' && x.n === 0)).toBe(true);

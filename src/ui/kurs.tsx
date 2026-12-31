@@ -3,11 +3,12 @@ import { useState } from 'preact/hooks';
 import type { Art, KursId } from '../core/state';
 import { clock, daysBetween, fmtDate, fmtHm, hm } from '../core/time';
 import { nights } from '../core/sleep';
-import { AUSGANG, KURSBELEGE, KURSE, RANG, ansage, dabei, frist, grund, karte, lage, stand, wertText, zaehlt } from '../core/kurs';
+import { AUSGANG, KURSBELEGE, KURSE, RANG, ansage, ausblick, dabei, eigen, grund, karte, lage, stand, wertText, zaehlt } from '../core/kurs';
 import { SCHRITTE, angebot, bilanz } from '../core/schritt';
-import { freierTagHeute, kursGesehen, kursVonSelbst, kursWaehlen, letters, open, schritt, set, state, today } from '../app/store';
+import { freierTagHeute, kursGesehen, kursVonSelbst, kursWaehlen, letters, muster, open, schritt, set, state, today } from '../app/store';
 import { Btn, Chips, Icon, Row, RowSwitch, Sheet } from './kit';
-import { SleepChart } from './charts';
+import { JahreChart, SleepChart } from './charts';
+import { rueckSatz, rueckblick } from '../core/rueckblick';
 
 /** Beim Wechsel eine Karte: was die App sieht und was sie jetzt will. Sonst reicht eine Zeile. Nie zwei Dinge zum Lesen auf einmal: Solange eine Nachricht wartet, bleibt es bei der Zeile. */
 export function KursKarte() {
@@ -28,7 +29,8 @@ const tage = (n: number) => (n === 0 ? 'seit heute' : n === 1 ? 'seit gestern' :
 
 export function KursBlatt() {
   const s = state.value, day = today.value, k = s.kurs, [wahl, setWahl] = useState(false), [quellen, setQuellen] = useState(false); if (!k) return null;
-  const K = KURSE[k.id], l = lage(s, day), p = s.plan, sp = s.spur[day]?.s ?? {}, b = bilanz(s, day), d = dabei(s, day), bis = Math.max(0, frist(k) - daysBetween(k.ab, day)), frei = !!s.marks[day]?.frei, auf = s.marks[day]?.up;
+  const K = KURSE[k.id], l = lage(s, day), p = s.plan, sp = s.spur[day]?.s ?? {}, b = bilanz(s, day), d = dabei(s, day), frei = !!s.marks[day]?.frei, auf = s.marks[day]?.up;
+  const beleg = eigen(k, muster.value.list), jahre = KURSE[k.id].mess === 'bett' || KURSE[k.id].mess === 'dauer' ? rueckblick(s, day) : null;
   if (quellen) return <Sheet title="Was ist belegt?" voll>
     <ol class="stadien">{KURSBELEGE.map((x) => <li key={x.titel}><h3>{x.titel}</h3><p>{x.text}</p><p class="quelle"><span>Gemessen</span>{x.links.map(([t, u]) => <button type="button" class="link" key={u} onClick={() => window.open(u, '_system')}>{t}</button>)}</p></li>)}</ol>
     <Btn onClick={() => setQuellen(false)}>Zurück</Btn>
@@ -41,12 +43,14 @@ export function KursBlatt() {
   return <Sheet title={K.name} voll>
     <p class="leer">{tage(daysBetween(k.seit, day))}{k.selbst ? ', selbst gewählt' : ''}</p>
     <p class="text">{grund(k.id, l)} {ansage(s)}</p>
-    {(K.mess === 'bett' || K.mess === 'dauer') && l.naechte.length > 0 && <SleepChart list={nights(s.sleep, day, 14)} {...(k.id === 'schlaf' ? {} : { wake: p.wake.now, goal: p.wake.goal })} />}
+    {beleg && <p class="text">{beleg}</p>}
     <h3>Was zählt</h3>
     <div class="liste">{zaehlt(s).map((x) => <Row key={x.art} title={x.name} sub={bisWann(x.art)} value={wert(x.art)} right={knopf(x.art)} />)}</div>
     {leiter.map((x) => <p class="leer" key={x}>{x}</p>)}
+    {(K.mess === 'bett' || K.mess === 'dauer') && l.naechte.length > 0 && <><h3>Die letzten 14 Nächte</h3><SleepChart list={nights(s.sleep, day, 14)} {...(k.id === 'schlaf' ? {} : { wake: p.wake.now, goal: p.wake.goal })} /></>}
+    {jahre && <><h3>Wie es damals weiterging</h3>{rueckSatz(jahre) && <p class="text">{rueckSatz(jahre)}</p>}<JahreChart r={jahre} today={day} /></>}
     {K.ruht && <><h3>Was ruht</h3><p>{K.ruht}.</p></>}
-    {K.mess && <><h3>Wie es weitergeht</h3><p>{bis > 0 ? `In ${bis} ${bis === 1 ? 'Tag' : 'Tagen'} vergleicht die App.` : 'Die App vergleicht, sobald genug Tage da sind.'} Hat sich etwas bewegt, bleibt es so. Sonst kommt ein anderer Hebel.{d.tage > 0 && ` Bisher gemacht: ${d.mit} von ${d.tage} Tagen.`}</p></>}
+    {K.mess && <><h3>Wie es weitergeht</h3><p>{ausblick(s, day)}{d.tage > 0 && ` Bisher gemacht: ${d.mit} von ${d.tage} Tagen.`}</p></>}
     <h3>Was bei dir klappt</h3>
     {b.some((x) => x.an >= 3) ? <div class="liste">{b.filter((x) => x.an >= 3).map((x) => <Row key={x.art} title={SCHRITTE[x.art].name} sub={x.ruht ? 'macht ein paar Tage Pause' : x.um ? `meist um ${x.um}` : undefined} value={`${x.ja} von ${x.an}`} />)}</div> : <p class="leer">Nach ein paar Tagen steht hier, welche Schritte klappen und wann.</p>}
     {k.log.length > 0 && <><h3>Bisher</h3><div class="liste">{[...k.log].reverse().slice(0, 8).map((x) => <Row key={`${x.id}${x.hebel}${x.von}${x.bis}`} title={KURSE[x.id].name} sub={`${fmtDate(x.von)} bis ${fmtDate(x.bis)}${KURSE[x.id].hebel.length > 1 ? `, ${KURSE[x.id].hebel.find((h) => h.id === x.hebel)?.name}` : ''}: ${AUSGANG[x.warum]}`} value={KURSE[x.id].mess && x.vorher != null ? `${wertText(KURSE[x.id].mess, x.vorher)}, dann ${wertText(KURSE[x.id].mess, x.nachher)}` : undefined} />)}</div></>}

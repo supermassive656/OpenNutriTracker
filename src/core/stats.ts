@@ -53,10 +53,22 @@ export function pZ(z: number): number {
   return Math.min(1, t * Math.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))));
 }
 
+/** Median, ohne alles zu sortieren: Nach drei Jahren sind es eine halbe Million Steigungen. Ordnet `a` dabei um. */
+export function mitte(a: Float64Array): number {
+  const n = a.length, k = (n - 1) >> 1; let lo = 0, hi = n - 1;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1, x = a[lo]!, y = a[m]!, z = a[hi]!, p = x < y ? (y < z ? y : x < z ? z : x) : x < z ? x : y < z ? z : y;
+    let i = lo, j = hi; while (i <= j) { while (a[i]! < p) i++; while (a[j]! > p) j--; if (i <= j) { const t = a[i]!; a[i] = a[j]!; a[j] = t; i++; j--; } }
+    if (k <= j) hi = j; else if (k >= i) lo = i; else break;
+  }
+  if (n % 2) return a[k]!;
+  let r = Infinity; for (let i = k + 1; i < n; i++) if (a[i]! < r) r = a[i]!; return (a[k]! + r) / 2;
+}
 /** Mittlere Steigung aller Punktepaare. Ein paar verrückte Tage verbiegen sie nicht. */
 export function theilSen(x: number[], y: number[]): number {
-  const m: number[] = []; for (let i = 0; i < x.length; i++) for (let j = i + 1; j < x.length; j++) if (x[j] !== x[i]) m.push((y[j]! - y[i]!) / (x[j]! - x[i]!));
-  return m.length ? median(m) : 0;
+  const n = x.length, m = new Float64Array((n * (n - 1)) / 2); let c = 0;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (x[j] !== x[i]) m[c++] = (y[j]! - y[i]!) / (x[j]! - x[i]!);
+  return c ? mitte(m.subarray(0, c)) : 0;
 }
 
 /** Zieht den langsamen Verlauf ab: Abstand zum gleitenden Median über gut vier Wochen. So ähneln sich zwei Reihen nicht nur, weil beide in dieselbe Richtung treiben.

@@ -4,6 +4,10 @@ import type { DayWeight } from '../core/trend';
 import type { Night } from '../core/sleep';
 import { WD_SHORT, addDays, clock, daysBetween, fmtDate, fmtDay, fmtDur, fmtHm, kg, parseDay, weekday } from '../core/time';
 import type { Fast } from '../core/state';
+import type { Rueckblick } from '../core/rueckblick';
+import { vorJahren } from '../core/rueckblick';
+
+const MONATE = ['Jan', 'Feb', 'März', 'Apr', 'Mai', 'Juni', 'Juli', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
 const W = 372;
 
@@ -62,6 +66,31 @@ export function FastBars({ list, goal, fasts, edit }: { list: { day: string; h: 
       <path d={`M${L} ${y(goal)}H${R}`} stroke="var(--tinte)" stroke-width="1.4" stroke-dasharray="2 4" />
     </svg>
     <div class="legende"><span style="color:var(--marke)"><i /><em>Ziel erreicht</em></span><span style="color:var(--see)"><i /><em>kürzer</em></span></div>
+  </>;
+}
+
+const STRICH = ['', '', '1 6', '7 6'];
+/** Einschlafzeit rund um heute, darunter dieselben Wochen der Jahre davor. Oben ist früher. Rechts von heute steht nur, was damals kam. */
+export function JahreChart({ r, today }: { r: Rueckblick; today: string }) {
+  const n = r.tage.length, L = 38, R = W, T = 16, B = 196, H = 220, all = [r.ziel, ...r.jetzt, ...r.zuege.flatMap((z) => z.punkte)].filter((v): v is number => v != null);
+  const lo = Math.floor((Math.min(...all) - 10) / 60) * 60, hi = Math.ceil((Math.max(...all) + 10) / 60) * 60, y = (m: number) => T + ((m - lo) / (hi - lo)) * (B - T), x = (i: number) => L + 4 + (i / (n - 1)) * (R - L - 8), z = r.tage.indexOf(0);
+  const { i, on } = usePick(n, L, R), show = (m: number) => fmtHm(Math.round(m) + 1080), every = hi - lo > 420 ? 120 : 60, ticks: number[] = []; for (let m = lo; m <= hi; m += every) ticks.push(m);
+  const zug = (p: (number | null)[]) => { let d = '', auf = true; p.forEach((v, k) => { if (v == null) { auf = true; return; } d += `${auf ? 'M' : 'L'}${x(k).toFixed(1)} ${y(v).toFixed(1)}`; auf = false; }); return d; };
+  const mon: { i: number; t: string }[] = []; for (let d = r.tage[0]!; d <= r.tage[n - 1]!; d++) { const q = parseDay(addDays(today, d)); if (q.getDate() === 1) mon.push({ i: (d - r.tage[0]!) / 7, t: MONATE[q.getMonth()]! }); }
+  const da = i == null ? [] : [...(r.jetzt[i] != null ? [`jetzt ${show(r.jetzt[i]!)}`] : []), ...r.zuege.filter((q) => q.punkte[i] != null).map((q) => `${vorJahren(q.jahre)} ${show(q.punkte[i]!)}`)];
+  return <>
+    <p class="lesezeile" aria-live="polite">{i == null ? 'Einschlafzeit, oben ist früher. Tipp für einzelne Wochen.' : <><b>Um den {fmtDate(addDays(today, r.tage[i]!))}</b>: {da.length ? da.join(', ') : 'keine Daten'}</>}</p>
+    <svg class="diagramm" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Einschlafzeit rund um heute und in denselben Wochen der Jahre davor" {...on}>
+      {ticks.map((m) => <g key={m}><path d={`M${L} ${y(m)}H${R}`} stroke="var(--fuge)" /><text x={L - 7} y={y(m) + 4} text-anchor="end">{show(m)}</text></g>)}
+      {mon.map((m) => <text key={m.t} x={Math.min(R - 12, x(m.i))} y={H - 5} text-anchor="middle">{m.t}</text>)}
+      <path d={`M${L} ${y(r.ziel)}H${R}`} stroke="var(--marke)" stroke-width="2.4" />
+      <path d={`M${x(z)} ${T - 2}V${B}`} stroke="var(--tinte2)" stroke-width="1" /><text x={x(z)} y={T - 5} text-anchor="middle" class="stark">heute</text>
+      {i != null && i !== z && <path d={`M${x(i)} ${T}V${B}`} stroke="var(--tinte2)" stroke-width="1" stroke-dasharray="2 3" />}
+      {r.zuege.map((q) => <path key={q.jahre} d={zug(q.punkte)} fill="none" stroke="var(--tinte2)" stroke-width="2" stroke-dasharray={STRICH[q.jahre] || undefined} stroke-linecap="round" stroke-linejoin="round" />)}
+      <path d={zug(r.jetzt)} fill="none" stroke="var(--see)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
+      {r.jetzt[z] != null && <circle cx={x(z)} cy={y(r.jetzt[z]!)} r="5.5" fill="var(--see)" stroke="var(--platte)" stroke-width="2" />}
+    </svg>
+    <div class="legende"><span style="color:var(--see)"><i class="strich" /><em>jetzt</em></span>{r.zuege.map((q) => <span key={q.jahre} style="color:var(--tinte2)"><svg width="18" height="6" aria-hidden="true"><path d="M1 3H17" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray={STRICH[q.jahre] || undefined} /></svg><em>{vorJahren(q.jahre)}</em></span>)}<span style="color:var(--marke)"><i class="strich" /><em>geschafft</em></span></div>
   </>;
 }
 

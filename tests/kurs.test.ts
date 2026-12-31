@@ -3,7 +3,7 @@ import type { Art, Ausgang, KursId, KursLog, Probe, Sleep, State } from '../src/
 import { SPUR_TAGE, defaults, hydrate } from '../src/core/state';
 import { addDays, atDay, clock, dayKey } from '../src/core/time';
 import { SCHRITTE, angebot, antwort, benutzt, bilanz, freieNacht, gang, gezeigt, groessen, siege } from '../src/core/schritt';
-import { AUSGANG, KURSBELEGE, KURSE, RANG, ansage, dabei, einladung, engpass, entscheide, fragt, fragtEssen, frist, geschafft, grund, karte, lage, pruefe, schirmLeiter, setzeKurs, stand, urteil, waehle } from '../src/core/kurs';
+import { ansage, ausblick, AUSGANG, dabei, einladung, engpass, entscheide, fragt, fragtEssen, frist, geduld, geschafft, grund, karte, KURSBELEGE, KURSE, lage, pruefe, RANG, schirmLeiter, setzeKurs, stand, urteil, vorgerueckt, waehle } from '../src/core/kurs';
 import { nextStep } from '../src/core/plan';
 import { remindersFor } from '../src/core/remind';
 import { summary } from '../src/core/bridge';
@@ -109,15 +109,33 @@ describe('Kurs', () => {
   it('wechselt bei zu wenig Schlaf sofort', () => { const a = pruefe(base({ sleep: spaet }), T), b = { ...a, sleep: [...spaet, ...naechte([['04:00', '07:00'], ['04:20', '07:10'], ['03:50', '07:00']], addDays(T, 3))] }; expect(K(b, addDays(T, 3))).toMatchObject({ id: 'schlaf', log: [{ id: 'rhythmus', warum: 'dringender' }] }); });
 
   /** Ein paar Tage mit einem Hebel: Schlafzeiten und wie oft Licht gemacht wurde. Gewogen wird weiter, sonst wäre es eine Pause. */
-  const zeitraum = (bett: string, gemacht: number, n = 7) => {
+  const zeitraum = (bett: string, gemacht: number, n = 7, auf = '11:20') => {
     const a = pruefe(base({ sleep: spaet }), T), bis = addDays(T, n), sp = { ...a.spur }; for (let i = 0; i < n; i++) sp[addDays(T, i)] = { s: { licht: { z: 370, g: 0, n: i < gemacht ? 0 : -1 } } };
-    return { s: { ...a, spur: sp, weights: [{ t: iso(addDays(bis, -1), '11:00'), kg: 90, src: 'waage' as const }], sleep: [...spaet, ...naechte(Array.from({ length: n }, () => [bett, '10:50'] as const), bis)] }, bis };
+    return { s: { ...a, spur: sp, weights: [{ t: iso(addDays(bis, -1), '11:00'), kg: 90, src: 'waage' as const }], sleep: [...spaet, ...naechte(Array.from({ length: n }, () => [bett, auf] as const), bis)] }, bis };
   };
   it('unterscheidet: nicht gemacht, gemacht ohne Wirkung, gemacht mit Wirkung', () => {
     const a = zeitraum('03:35', 1); expect(dabei(a.s, a.bis)).toEqual({ tage: 7, mit: 1 }); expect(K(a.s, a.bis)).toMatchObject({ id: 'rhythmus', hebel: 'abend', neu: true, log: [{ hebel: 'morgen', warum: 'kam-nicht-an' }] });
     const b = zeitraum('03:35', 6); expect(K(b.s, b.bis)).toMatchObject({ hebel: 'abend', log: [{ hebel: 'morgen', warum: 'half-nicht' }] });
     const c = zeitraum('02:40', 6), n = K(c.s, c.bis); expect(n).toMatchObject({ hebel: 'morgen', ab: c.bis, vorher: 520, log: [{ warum: 'wirkt', vorher: 570, nachher: 520 }] }); expect(n.seit).toBe(T); expect(n.neu).toBe(true);
     expect(K({ ...a.s, spur: {} }, a.bis)).toMatchObject({ hebel: 'abend', log: [{ warum: 'kam-nicht-an' }] }); // nie zu sehen gewesen: Dann ist es der falsche Hebel
+  });
+  it('wartet auf den Abend, solange der Morgen vorrückt, aber höchstens drei Wochen', () => {
+    // Eine halbe Stunde früher auf, das Einschlafen folgt noch nicht: Der Hebel ist richtig.
+    for (const n of [7, 14, 20]) { const x = zeitraum('03:35', n - 1, n, '10:50'); expect(vorgerueckt(x.s, x.bis)).toBe(30); expect(geduld(x.s, x.bis)).toBe(true); expect(pruefe(x.s, x.bis)).toBe(x.s); }
+    const z = zeitraum('03:35', 20, 21, '10:50'); expect(geduld(z.s, z.bis)).toBe(false); expect(K(z.s, z.bis)).toMatchObject({ hebel: 'abend', log: [{ hebel: 'morgen', warum: 'half-nicht' }] });
+    // Folgt der Abend, zählt das sofort. Rückt der Morgen nicht vor, wird wie sonst nach einer Woche gewechselt.
+    const gut = zeitraum('02:40', 13, 14, '10:20'); expect(K(gut.s, gut.bis)).toMatchObject({ hebel: 'morgen', log: [{ warum: 'wirkt' }] }); const spaeter = zeitraum('03:35', 6, 7, '11:50'); expect(vorgerueckt(spaeter.s, spaeter.bis)).toBe(-30); expect(K(spaeter.s, spaeter.bis).hebel).toBe('abend');
+    // Wer nichts antippt, aber deutlich früher auf ist, macht es trotzdem. Ein paar Minuten reichen dann nicht.
+    const still = zeitraum('03:35', 0, 7, '10:45'), kaum = zeitraum('03:35', 0, 7, '11:00'); expect(K(still.s, still.bis)).toMatchObject({ hebel: 'morgen', log: [] }); expect(K(kaum.s, kaum.bis)).toMatchObject({ hebel: 'abend', log: [{ warum: 'kam-nicht-an' }] });
+    // Nur beim Morgen
+    const abend = { ...zeitraum('03:35', 6, 7, '10:45').s }; expect(geduld({ ...abend, kurs: { ...abend.kurs!, hebel: 'abend' } }, addDays(T, 7))).toBe(false); expect(geduld({ ...abend, kurs: undefined }, addDays(T, 7))).toBe(false);
+  });
+  it('sagt vorher, was wann verglichen wird', () => {
+    const s = pruefe(base({ sleep: spaet }), T), x = zeitraum('03:35', 9, 10, '10:35');
+    expect(ausblick(s, T)).toBe('In 7 Tagen schaut die App, ob das Aufstehen vorrückt. Wenn ja, bleibt es dabei: Der Abend folgt langsamer, er hat drei Wochen. Wenn nein, kommt ein anderer Hebel.'); expect(ausblick(s, addDays(T, 6))).toMatch(/^In 1 Tag schaut/);
+    expect(ausblick(x.s, x.bis)).toBe('Das Aufstehen liegt 45 Min früher als am Anfang, also bleibt es dabei. Der Abend folgt langsamer. In 11 Tagen vergleicht die App auch ihn.');
+    expect(ausblick({ ...s, kurs: { ...s.kurs!, hebel: 'abend' } }, addDays(T, 2))).toBe('In 5 Tagen vergleicht die App. Hat sich etwas bewegt, bleibt es so. Sonst kommt ein anderer Hebel.'); expect(ausblick(pruefe(base({ sleep: gut }), T), T)).toBe('');
+    const unklar = zeitraum('03:15', 6, 8); expect(ausblick(unklar.s, unklar.bis)).toMatch(/^Die App vergleicht, sobald genug Tage da sind\./);
   });
   it('wechselt auch bei Mitteilungen, auf die nichts kommt', () => {
     // Die App geht nur abends auf: Morgens kommt jeden Tag eine Mitteilung, nie eine Antwort.

@@ -118,11 +118,15 @@ export const bildlicht = computed(() => {
   const st = stimmung(album.value.paket, now.value, wetter(state.value, now.value)); return { st, hell: st.hell };
 });
 export const marks = computed(() => state.value.marks[today.value] ?? {});
-/** Die Muster-Suche. Rechnet nur neu, wenn sich die Daten geändert haben, nicht bei jedem Tipp. */
-let mKey: unknown[] = [], mVal: ReturnType<typeof findAll> | null = null;
+/** Die Muster-Suche. Rechnet nur neu, wenn sich die Daten geändert haben, nicht bei jedem Tipp und nicht bei jedem Öffnen.
+ *  Der Abgleich legt die Listen jedes Mal neu an, deshalb zählt der Inhalt. Die Schritte von heute sind egal, der laufende Tag zählt in der Suche nicht. */
+let mKey: unknown[] = [], mText = '', mVal: ReturnType<typeof findAll> | null = null;
 export const muster = computed(() => {
-  const s = state.value, k = [s.sleep, s.steps, s.meals, s.fasts, s.weights, s.marks, s.training, today.value];
-  if (!mVal || k.some((x, i) => x !== mKey[i])) { mKey = k; mVal = findAll(s, today.value); }
+  const s = state.value, day = today.value, k = [s.sleep, s.steps, s.meals, s.fasts, s.weights, s.marks, s.training, day];
+  if (!mVal || k.some((x, i) => x !== mKey[i])) {
+    const text = JSON.stringify([{ ...s.steps, [day]: 0 }, ...k.filter((x) => x !== s.steps)]); mKey = k;
+    if (!mVal || text !== mText) { mText = text; mVal = findAll(s, day); }
+  }
   return mVal;
 });
 export const seenMuster = (ids: string[]) => set((s) => { const neu = ids.filter((i) => !s.muster.seen.includes(i)); return neu.length ? { ...s, muster: { ...s.muster, seen: [...s.muster.seen, ...neu] } } : s; });
