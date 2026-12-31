@@ -4,7 +4,7 @@ import { MIN, addDays, atDay, clock, dayKey, dayWord, fmtDur, weekday } from './
 import { sunElevation } from './sun';
 import { endOf, firstMeal, fits, fmtGoal, lastCall, running } from './fast';
 import { angebot, freieNacht, freierTag, meistAuf } from './schritt';
-import { fragt, fragtEssen } from './kurs';
+import { fragt, fragtEssen, meldetLicht } from './kurs';
 
 /** `go`: was sich öffnet, wenn man die Mitteilung antippt. */
 export type Go = 'fasten' | 'essen' | 'snack' | 'abend' | 'licht' | 'waage' | 'heute';
@@ -41,7 +41,7 @@ export function remindersFor(s: State, now: Date, days = 4): Reminder[] {
     const ate = (from: Date) => s.meals.some((x) => Date.parse(x.t) >= from.getTime() && dayKey(x.t) === day);
     const ohne = wieder || k?.id === 'schlaf' || freieNacht(s, addDays(day, -1));
     if (s.modules.schlaf && !m.up && !ohne) add(day, 'wake', atDay(day, p.wake.now), 'Füße auf den Boden', `Ziel ${p.wake.now}. Dann Rollo hoch.`);
-    if (s.modules.schlaf && k && k.id !== 'laeuft' && !m.out && !ohne && !STILLE.some(([n]) => n === i) && fragt(s, 'licht')) {
+    if (meldetLicht(s) && !m.out && !ohne && !STILLE.some(([n]) => n === i)) {
       const x = angebot(s, day, 'licht'), auf = Math.max(atDay(day, p.wake.now).getTime(), m.up ? Date.parse(m.up) : 0), hell = hellAb(auf + 25 * MIN);
       if (x && !x.mehr && hell && hell <= auf + 180 * MIN) add(day, 'licht', new Date(hell), punkt(x.titel), x.g ? x.text.split('. ')[0]! + '.' : '10 Sekunden. Mehr muss nicht.', 'licht', 0, x.g);
     }

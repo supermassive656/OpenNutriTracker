@@ -5,7 +5,7 @@ import { addDays, atDay, dayKey, weekday } from '../../src/core/time';
 
 const wob = (i: number) => Math.sin(i * 12.9898) * 0.5 + Math.sin(i * 4.1) * 0.3;
 
-export function demo(at: Date, o: { days?: number; startKg?: number; goalKg?: number; perDay?: number; kcal?: boolean; fasting?: boolean } = {}): State {
+export function demo(at: Date, o: { days?: number; startKg?: number; goalKg?: number; perDay?: number; kcal?: boolean; fasting?: boolean; /** Die letzten zwölf Nächte rutschen nach hinten, damit es einen Kurs zu sehen gibt */ spaet?: boolean } = {}): State {
   const day = dayKey(at), n = o.days ?? 44, s = defaults(day), start = o.startKg ?? 96, goal = o.goalKg ?? 78, slope = o.perDay ?? 0.085;
   s.ready = true;
   s.profile = { height: 181, birthYear: 1988, male: true, startKg: start, startDay: addDays(day, -n), goalKg: goal };
@@ -13,12 +13,12 @@ export function demo(at: Date, o: { days?: number; startKg?: number; goalKg?: nu
   s.modules = { waage: true, essen: o.kcal ? 'kcal' : 'zeit', schlaf: true, training: true };
   const iso = (d: string, t: string, add = 0) => new Date(atDay(d, t).getTime() + add * 60_000).toISOString();
   for (let i = n; i >= 0; i--) {
-    const d = addDays(day, -i), when = new Date(iso(d, '09:10', Math.round(wob(i) * 25)));
+    const v = o.spaet && i < 12 ? 150 : 0, d = addDays(day, -i), when = new Date(iso(d, '09:10', Math.round(wob(i) * 25) + v));
     if (when > at) continue;
     if (i % 5 !== 3) s.weights.push({ t: when.toISOString(), kg: Math.round((start - (n - i) * slope + wob(i * 3) * 0.7) * 20) / 20, src: 'waage', fat: 27 });
-    s.marks[d] = { up: iso(d, '08:55', Math.round(wob(i) * 20)), ...(i ? { closed: iso(d, '20:00') } : {}) };
+    s.marks[d] = { up: iso(d, '08:55', Math.round(wob(i) * 20) + v), ...(i ? { closed: iso(d, '20:00') } : {}) };
     s.steps[d] = Math.round(8200 + wob(i * 7) * 4200);
-    s.sleep.push({ bed: iso(addDays(d, -1), '00:40', Math.round(wob(i * 2) * 70)), wake: iso(d, '08:20', Math.round(wob(i * 5) * 45) + (weekday(d) % 6 === 0 ? 50 : 0)), min: Math.round(430 - wob(i * 2) * 60 + wob(i * 3) * 45), src: 'health' });
+    s.sleep.push({ bed: iso(addDays(d, -1), '00:40', Math.round(wob(i * 2) * 70) + v), wake: iso(d, '08:20', Math.round(wob(i * 5) * 45) + v + (weekday(d) % 6 === 0 ? 50 : 0)), min: Math.round(430 - wob(i * 2) * 60 + wob(i * 3) * 45), src: 'health' });
     if (i) s.fasts.push({ start: iso(addDays(d, -1), '19:05', Math.round(wob(i) * 40)), end: iso(d, '12:10', Math.round(wob(i * 4) * 60) - (i % 6 === 2 ? 170 : 0)), goal: 16 });
     const eat = (t: string, name: string, kind: 'mahlzeit' | 'snack' | 'suess', kcal: number, prot: number) => { const w = iso(d, t, Math.round(wob(i + kcal) * 20)); if (new Date(w) <= at) s.meals.push({ id: `${d}${t}`, t: w, name, kind, kcal: Math.round(kcal + wob(i * kcal) * 90), prot }); };
     eat('12:20', 'Teller warm', 'mahlzeit', 820, 42); eat('15:30', 'Skyr mit Obst', 'snack', 220, 27); eat('18:35', 'Brot belegt', 'mahlzeit', 780, 34); eat('18:50', 'Kleine Süßigkeit', 'suess', 230, 3);

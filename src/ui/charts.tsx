@@ -65,10 +65,11 @@ export function FastBars({ list, goal, fasts, edit }: { list: { day: string; h: 
   </>;
 }
 
-export function SleepChart({ list, wake, goal }: { list: (Night | null)[]; wake: string; goal: string }) {
+/** Ohne `wake` gibt es kein Ziel und keine Linien. */
+export function SleepChart({ list, wake, goal = wake }: { list: (Night | null)[]; wake?: string; goal?: string }) {
   const s18 = (t: string) => { const [h, m] = t.split(':').map(Number); return (h! * 60 + m! - 1080 + 1440) % 1440; };
   const n = list.length, have = list.filter((q): q is Night => !!q), L = 38, R = W, T = 6, B = 206, H = 230;
-  const lo = Math.floor(Math.min(s18('23:00'), ...have.map((q) => q.bed)) / 60) * 60, hi = Math.ceil(Math.max(s18('10:00'), s18(wake) + 20, ...have.map((q) => q.wake)) / 60) * 60;
+  const lo = Math.floor(Math.min(s18('23:00'), ...have.map((q) => q.bed)) / 60) * 60, hi = Math.ceil(Math.max(s18('10:00'), wake ? s18(wake) + 20 : 0, ...have.map((q) => q.wake)) / 60) * 60;
   const y = (m: number) => T + ((m - lo) / (hi - lo)) * (B - T), w = (R - L) / n, { i, on } = usePick(n, L, R), d = i == null ? null : list[i];
   const every = hi - lo > 780 ? 180 : 120, ticks: number[] = []; for (let m = Math.ceil(lo / every) * every; m <= hi; m += every) ticks.push(m);
   const day0 = have[0] ? addDays(have[0].day, -list.indexOf(have[0])) : '', show = (m: number) => fmtHm(m + 1080);
@@ -81,9 +82,9 @@ export function SleepChart({ list, wake, goal }: { list: (Night | null)[]; wake:
         {q && <rect x={L + k * w + (n > 20 ? 1.5 : 4)} y={y(q.bed)} width={w - (n > 20 ? 3 : 8)} height={Math.max(4, y(q.wake) - y(q.bed))} rx="3" fill="var(--see)" />}
         {(n <= 14 || k % 7 === n % 7) && day0 && <text x={L + (k + 0.5) * w} y={H - 6} text-anchor="middle" class={k === n - 1 ? 'stark' : ''}>{n <= 14 ? WD_SHORT[weekday(addDays(day0, k))] : `${parseDay(addDays(day0, k)).getDate()}.`}</text>}
       </g>)}
-      {goal !== wake && <path d={`M${L} ${y(s18(goal))}H${R}`} stroke="var(--tinte)" stroke-width="1.4" stroke-dasharray="2 4" />}
-      <path d={`M${L} ${y(s18(wake))}H${R}`} stroke="var(--marke)" stroke-width="2.4" />
+      {goal && goal !== wake && <path d={`M${L} ${y(s18(goal))}H${R}`} stroke="var(--tinte)" stroke-width="1.4" stroke-dasharray="2 4" />}
+      {wake && <path d={`M${L} ${y(s18(wake))}H${R}`} stroke="var(--marke)" stroke-width="2.4" />}
     </svg>
-    <div class="legende"><span style="color:var(--marke)"><i class="strich" /><em>Aufstehziel {wake}</em></span>{goal !== wake && <span style="color:var(--tinte)"><i class="strich punktiert" /><em>später {goal}</em></span>}</div>
+    {wake && <div class="legende"><span style="color:var(--marke)"><i class="strich" /><em>Aufstehziel {wake}</em></span>{goal !== wake && <span style="color:var(--tinte)"><i class="strich punktiert" /><em>später {goal}</em></span>}</div>}
   </>;
 }

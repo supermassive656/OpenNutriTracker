@@ -1,20 +1,21 @@
 // Der Kurs in der Oberfläche: eine Zeile auf "Heute", eine Karte beim Wechsel, ein Blatt mit allem dahinter.
 import { useState } from 'preact/hooks';
-import type { KursId } from '../core/state';
+import type { Art, KursId } from '../core/state';
 import { clock, daysBetween, fmtDate, fmtHm, hm } from '../core/time';
 import { nights } from '../core/sleep';
-import { AUSGANG, KURSBELEGE, KURSE, RANG, ansage, dabei, grund, lage, stand, wertText, zaehlt } from '../core/kurs';
-import { SCHRITTE, bilanz } from '../core/schritt';
-import { freierTagHeute, kursGesehen, kursVonSelbst, kursWaehlen, letters, open, set, state, today } from '../app/store';
+import { AUSGANG, KURSBELEGE, KURSE, RANG, ansage, dabei, frist, grund, karte, lage, stand, wertText, zaehlt } from '../core/kurs';
+import { SCHRITTE, angebot, bilanz } from '../core/schritt';
+import { freierTagHeute, kursGesehen, kursVonSelbst, kursWaehlen, letters, open, schritt, set, state, today } from '../app/store';
 import { Btn, Chips, Icon, Row, RowSwitch, Sheet } from './kit';
 import { SleepChart } from './charts';
 
 /** Beim Wechsel eine Karte: was die App sieht und was sie jetzt will. Sonst reicht eine Zeile. Nie zwei Dinge zum Lesen auf einmal: Solange eine Nachricht wartet, bleibt es bei der Zeile. */
 export function KursKarte() {
   const s = state.value, k = s.kurs; if (!k) return null; if (!k.neu || letters.value.length) return <KursZeile />;
+  const x = karte(s, today.value);
   return <section class="platte" aria-label="Neuer Kurs">
-    <header><h2>{k.log.length ? 'Neuer Kurs' : 'Dein Kurs'}: {KURSE[k.id].name}</h2></header>
-    <p class="text">{grund(k.id, lage(s, today.value))}{'\n\n'}{ansage(s)}</p>
+    <header><h2>{x.kopf}</h2></header>
+    <p class="text">{x.text}</p>
     <div class="reihe" style="margin-top:14px"><Btn art="licht" onClick={kursGesehen}>Alles klar</Btn><Btn onClick={() => open('kurs')}>Mehr dazu</Btn></div>
   </section>;
 }
@@ -27,25 +28,28 @@ const tage = (n: number) => (n === 0 ? 'seit heute' : n === 1 ? 'seit gestern' :
 
 export function KursBlatt() {
   const s = state.value, day = today.value, k = s.kurs, [wahl, setWahl] = useState(false), [quellen, setQuellen] = useState(false); if (!k) return null;
-  const K = KURSE[k.id], l = lage(s, day), p = s.plan, sp = s.spur[day]?.s ?? {}, b = bilanz(s, day), d = dabei(s, day), bis = Math.max(0, 7 - daysBetween(k.ab, day)), frei = !!s.marks[day]?.frei, auf = s.marks[day]?.up;
+  const K = KURSE[k.id], l = lage(s, day), p = s.plan, sp = s.spur[day]?.s ?? {}, b = bilanz(s, day), d = dabei(s, day), bis = Math.max(0, frist(k) - daysBetween(k.ab, day)), frei = !!s.marks[day]?.frei, auf = s.marks[day]?.up;
   if (quellen) return <Sheet title="Was ist belegt?" voll>
     <ol class="stadien">{KURSBELEGE.map((x) => <li key={x.titel}><h3>{x.titel}</h3><p>{x.text}</p><p class="quelle"><span>Gemessen</span>{x.links.map(([t, u]) => <button type="button" class="link" key={u} onClick={() => window.open(u, '_system')}>{t}</button>)}</p></li>)}</ol>
     <Btn onClick={() => setQuellen(false)}>Zurück</Btn>
   </Sheet>;
-  const heute = (a: string) => (a === 'auf' ? (auf ? `heute ${clock(auf)}` : `Ziel ${p.wake.now}`) : a === 'schirm' && !sp.schirm ? `bis ${p.screensOff}` : a === 'kueche' && !sp.kueche ? `bis ${p.eatTo}` : (sp[a as keyof typeof sp]?.n ?? -1) >= 0 ? 'heute gemacht' : 'heute offen');
+  const getan = (a: Art) => (sp[a]?.n ?? -1) >= 0 || (a === 'licht' && !!s.marks[day]?.out), bisWann = (a: Art) => (a === 'auf' ? `Ziel ${p.wake.now}` : a === 'schirm' ? `bis ${p.screensOff}` : a === 'kueche' ? `bis ${p.eatTo}` : undefined);
+  // Auch später noch abhaken: Gemacht ist gemacht, egal wann man es einträgt.
+  const knopf = (a: Art) => (getan(a) || a === 'auf' || a === 'schirm' ? undefined : a === 'foto' ? <Btn klein onClick={() => open('essen', { step: 'essen', foto: true })}>Foto</Btn> : <Btn klein onClick={() => schritt(a, 'ja', angebot(s, day, a, true)?.g ?? 0)}>Gemacht</Btn>);
+  const wert = (a: Art) => (a === 'auf' && auf ? `heute ${clock(auf)}` : getan(a) ? 'heute gemacht' : knopf(a) ? undefined : 'heute offen');
   const leiter = [k.id === 'rhythmus' && p.wake.now !== p.wake.goal && `Aufstehen: ${p.wake.need} Morgen bis ${p.wake.now}, dann ${fmtHm(Math.max(hm(p.wake.goal), hm(p.wake.now) - p.wake.step))}. Ziel ${p.wake.goal}.`, (k.id === 'rhythmus' || k.id === 'schlaf') && p.schirm && `Bildschirm aus: erst bis ${p.screensOff}, dann in Viertelstunden bis ${p.schirm.ziel}.`].filter((x): x is string => !!x);
   return <Sheet title={K.name} voll>
     <p class="leer">{tage(daysBetween(k.seit, day))}{k.selbst ? ', selbst gewählt' : ''}</p>
     <p class="text">{grund(k.id, l)} {ansage(s)}</p>
-    {(K.mess === 'bett' || K.mess === 'dauer') && l.naechte.length > 0 && <SleepChart list={nights(s.sleep, day, 14)} wake={p.wake.now} goal={p.wake.goal} />}
+    {(K.mess === 'bett' || K.mess === 'dauer') && l.naechte.length > 0 && <SleepChart list={nights(s.sleep, day, 14)} {...(k.id === 'schlaf' ? {} : { wake: p.wake.now, goal: p.wake.goal })} />}
     <h3>Was zählt</h3>
-    <div class="liste">{zaehlt(s).map((x) => <Row key={x.art} title={x.name} value={heute(x.art)} />)}</div>
+    <div class="liste">{zaehlt(s).map((x) => <Row key={x.art} title={x.name} sub={bisWann(x.art)} value={wert(x.art)} right={knopf(x.art)} />)}</div>
     {leiter.map((x) => <p class="leer" key={x}>{x}</p>)}
     {K.ruht && <><h3>Was ruht</h3><p>{K.ruht}.</p></>}
     {K.mess && <><h3>Wie es weitergeht</h3><p>{bis > 0 ? `In ${bis} ${bis === 1 ? 'Tag' : 'Tagen'} vergleicht die App.` : 'Die App vergleicht, sobald genug Tage da sind.'} Hat sich etwas bewegt, bleibt es so. Sonst kommt ein anderer Hebel.{d.tage > 0 && ` Bisher gemacht: ${d.mit} von ${d.tage} Tagen.`}</p></>}
     <h3>Was bei dir klappt</h3>
     {b.some((x) => x.an >= 3) ? <div class="liste">{b.filter((x) => x.an >= 3).map((x) => <Row key={x.art} title={SCHRITTE[x.art].name} sub={x.ruht ? 'macht ein paar Tage Pause' : x.um ? `meist um ${x.um}` : undefined} value={`${x.ja} von ${x.an}`} />)}</div> : <p class="leer">Nach ein paar Tagen steht hier, welche Schritte klappen und wann.</p>}
-    {k.log.length > 0 && <><h3>Bisher</h3><div class="liste">{[...k.log].reverse().slice(0, 8).map((x) => <Row key={`${x.id}${x.hebel}${x.von}${x.bis}`} title={KURSE[x.id].name} sub={`${fmtDate(x.von)} bis ${fmtDate(x.bis)}, ${AUSGANG[x.warum]}`} value={KURSE[x.id].mess && x.vorher != null ? `${wertText(KURSE[x.id].mess, x.vorher)}, jetzt ${wertText(KURSE[x.id].mess, x.nachher)}` : undefined} />)}</div></>}
+    {k.log.length > 0 && <><h3>Bisher</h3><div class="liste">{[...k.log].reverse().slice(0, 8).map((x) => <Row key={`${x.id}${x.hebel}${x.von}${x.bis}`} title={KURSE[x.id].name} sub={`${fmtDate(x.von)} bis ${fmtDate(x.bis)}${KURSE[x.id].hebel.length > 1 ? `, ${KURSE[x.id].hebel.find((h) => h.id === x.hebel)?.name}` : ''}: ${AUSGANG[x.warum]}`} value={KURSE[x.id].mess && x.vorher != null ? `${wertText(KURSE[x.id].mess, x.vorher)}, dann ${wertText(KURSE[x.id].mess, x.nachher)}` : undefined} />)}</div></>}
     <h3>Eingreifen</h3>
     <div class="liste"><RowSwitch title="Heute zählt nicht" sub="Der Tag und die Nacht danach fallen aus der Wertung" on={frei} set={freierTagHeute} />
       <RowSwitch title="Nutzung mitschreiben" sub="Wann die App offen ist und welche Seiten. Bleibt auf dem Handy und in deinem Repo." on={s.nutzung} set={(nutzung) => set((q) => ({ ...q, nutzung }))} /></div>

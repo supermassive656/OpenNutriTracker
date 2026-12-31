@@ -26,8 +26,8 @@ export const SCHRITTE: Record<Art, { name: string; formen: readonly Groesse[]; m
 };
 export const groessen = (a: Art) => 1 + SCHRITTE[a].mehr.length;
 
-/** Silvester oder von Hand freigegeben: Diese Nacht wird nicht gewertet, und am Morgen danach gibt es kein Ziel. */
-export const freieNacht = (s: Pick<State, 'marks'>, day: string) => !!s.marks[day]?.frei || day.endsWith('-12-31');
+/** Silvester oder von Hand freigegeben: Diese Nacht wird nicht gewertet, und am Morgen danach gibt es kein Ziel. `frei: false` heißt: zählt trotz Silvester. */
+export const freieNacht = (s: Pick<State, 'marks'>, day: string) => s.marks[day]?.frei ?? day.endsWith('-12-31');
 export const freierTag = (s: Pick<State, 'marks'>, day: string) => !!s.marks[day]?.frei;
 
 export interface Gang { g: number; form: number; ruht?: string }
@@ -63,6 +63,8 @@ const lege = (s: State, day: string, a: Art, p: Probe): State => { const d: Spur
 
 /** Merkt sich, dass dieser Schritt heute zu sehen war. */
 export function gezeigt(s: State, now: Date, a: Art): State { const day = dayKey(now); return s.spur[day]?.s?.[a] ? s : lege(s, day, a, probe(s, day, a, minOfDay(now))); }
+/** Angeboten, aber nicht beantwortet, zum Beispiel als Mitteilung. */
+export const verpasst = (s: State, day: string, a: Art): State => lege(s, day, a, probe(s, day, a, 0));
 /** Gemacht in Größe g, "Reicht", "Heute nicht" oder "Kleiner". */
 export function antwort(s: State, now: Date, a: Art, r: 'ja' | 'reicht' | 'nein' | 'kleiner', g = 0): State {
   const day = dayKey(now), t = minOfDay(now), p = probe(s, day, a, t);

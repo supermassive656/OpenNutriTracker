@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Art, Probe, Sleep, State } from '../src/core/state';
+import type { Art, Ausgang, KursId, KursLog, Probe, Sleep, State } from '../src/core/state';
 import { SPUR_TAGE, defaults, hydrate } from '../src/core/state';
 import { addDays, atDay, clock, dayKey } from '../src/core/time';
-import { SCHRITTE, angebot, antwort, benutzt, bilanz, gang, gezeigt, groessen, siege } from '../src/core/schritt';
-import { KURSBELEGE, KURSE, RANG, ansage, dabei, einladung, engpass, entscheide, fragt, fragtEssen, geschafft, grund, lage, pruefe, schirmLeiter, setzeKurs, stand, urteil, waehle } from '../src/core/kurs';
+import { SCHRITTE, angebot, antwort, benutzt, bilanz, freieNacht, gang, gezeigt, groessen, siege } from '../src/core/schritt';
+import { AUSGANG, KURSBELEGE, KURSE, RANG, ansage, dabei, einladung, engpass, entscheide, fragt, fragtEssen, frist, geschafft, grund, karte, lage, pruefe, schirmLeiter, setzeKurs, stand, urteil, waehle } from '../src/core/kurs';
 import { nextStep } from '../src/core/plan';
 import { remindersFor } from '../src/core/remind';
 import { summary } from '../src/core/bridge';
@@ -108,9 +108,23 @@ describe('Kurs', () => {
     const a = zeitraum('03:35', 1); expect(dabei(a.s, a.bis)).toEqual({ tage: 7, mit: 1 }); expect(K(a.s, a.bis)).toMatchObject({ id: 'rhythmus', hebel: 'abend', neu: true, log: [{ hebel: 'morgen', warum: 'kam-nicht-an' }] });
     const b = zeitraum('03:35', 6); expect(K(b.s, b.bis)).toMatchObject({ hebel: 'abend', log: [{ hebel: 'morgen', warum: 'half-nicht' }] });
     const c = zeitraum('02:40', 6), n = K(c.s, c.bis); expect(n).toMatchObject({ hebel: 'morgen', ab: c.bis, vorher: 520, log: [{ warum: 'wirkt', vorher: 570, nachher: 520 }] }); expect(n.seit).toBe(T); expect(n.neu).toBe(true);
-    expect(K({ ...a.s, spur: {} }, a.bis).hebel).toBe('morgen'); // App nicht offen: kein Urteil
+    expect(K({ ...a.s, spur: {} }, a.bis)).toMatchObject({ hebel: 'abend', log: [{ warum: 'kam-nicht-an' }] }); // nie zu sehen gewesen: Dann ist es der falsche Hebel
+  });
+  it('wechselt auch bei Mitteilungen, auf die nichts kommt', () => {
+    // Die App geht nur abends auf: Morgens kommt jeden Tag eine Mitteilung, nie eine Antwort.
+    let s = pruefe(base({ sleep: spaet }), T); const titel: string[] = [], hebel: string[] = [];
+    for (let i = 0; i < 24; i++) {
+      const d = addDays(T, i); titel.push(remindersFor(s, atDay(d, '05:10'), 1).find((r) => r.g != null)?.title ?? '–'); hebel.push(s.kurs!.hebel);
+      s = { ...s, weights: [{ t: iso(d, '21:00'), kg: 90, src: 'waage' }], sleep: [...s.sleep, ...naechte([['03:30', '11:20']], addDays(d, 1))] }; s = pruefe(s, addDays(d, 1));
+    }
+    expect(titel.slice(0, 9)).toEqual(['Rollo hoch', 'Rollo hoch', 'Rollo hoch', '–', '–', '–', '–', '–', '–']); expect(hebel.slice(0, 8)).toEqual([...Array(7).fill('morgen'), 'abend']); expect(new Set(hebel).size).toBe(3);
+    const wieder = titel.findIndex((t, i) => i > 8 && t !== '–'); expect(wieder).toBeGreaterThan(8); expect(titel[wieder]).toBe('Ans Fenster stellen'); expect(titel.filter((t) => t !== '–').length).toBeLessThanOrEqual(8);
   });
   it('gibt einem unklaren Ergebnis eine Woche mehr', () => { const a = zeitraum('03:15', 6), b = zeitraum('03:15', 12, 14); expect(K(a.s, a.bis)).toMatchObject({ hebel: 'morgen', log: [] }); expect(K(b.s, b.bis)).toMatchObject({ hebel: 'abend', log: [{ warum: 'half-nicht' }] }); });
+  it('lässt jedem weiteren Anlauf mehr Zeit', () => {
+    const k = (n: number) => ({ id: 'schlaf' as const, hebel: 'abend', seit: '2026-05-01', ab: T, vorher: null, log: Array.from({ length: n }, () => ({ id: 'schlaf' as const, hebel: 'abend', von: '2026-05-02', bis: T, vorher: null, nachher: null, warum: 'kam-nicht-an' as const })) });
+    expect([0, 1, 2, 5].map((n) => frist(k(n)))).toEqual([7, 14, 21, 21]); expect(frist({ ...k(3), hebel: 'morgen' })).toBe(7); expect(frist({ ...k(3), seit: T })).toBe(7);
+  });
   it('hält Rauschen nicht für Wirkung', () => {
     let z = 17, falsch = 0; const u = () => (z = (z * 16807) % 2147483647) / 2147483647, eine = () => { const m = 390 + Math.round((u() + u() + u() - 1.5) * 170); return [`0${Math.floor((m % 1440) / 60)}`.slice(-2) + ':' + `0${m % 60}`.slice(-2), '11:30'] as const; };
     for (let k = 0; k < 400; k++) { const vor = naechte(Array.from({ length: 7 }, eine).map(([b, w]) => [clock(atDay(T, '00:00').getTime() + ((+b.slice(0, 2) * 60 + +b.slice(3)) - 180) * 60_000), w] as const)), nach = naechte(Array.from({ length: 7 }, eine).map(([b, w]) => [clock(atDay(T, '00:00').getTime() + ((+b.slice(0, 2) * 60 + +b.slice(3)) - 180) * 60_000), w] as const), addDays(T, 7)); const s = { ...base({ sleep: [...vor, ...nach] }), kurs: { id: 'rhythmus' as const, hebel: 'morgen', seit: T, ab: T, vorher: 0, log: [] } }; if (urteil(s, addDays(T, 7), lage(s, addDays(T, 7))).u === 'besser') falsch++; }
@@ -169,6 +183,10 @@ describe('Der Kurs bestimmt den Tag', () => {
     expect(at(x, '03:30', S)).toMatchObject({ id: 'nacht', title: 'Diese Nacht zählt nicht.' }); expect(at(x, '03:30', S).cta).toBeUndefined(); expect(at(x, '10:50', '2027-01-01')).toMatchObject({ id: 'auf', sub: 'Heute ohne Ziel.' });
     const m = remindersFor(x, atDay(S, '12:00'), 3); expect(m.filter((r) => dayKey(r.at) === S)).toEqual([]); expect(m.filter((r) => dayKey(r.at) === '2027-01-01').map((r) => r.title)).toEqual(['Jetzt fasten? Fertig um 12:00']);
   });
+  it('wertet Silvester doch, wenn es ausdrücklich zählt', () => {
+    const S = '2026-12-31', x = base({ marks: { [S]: { frei: false } } }); expect(freieNacht(x, S)).toBe(false); expect(freieNacht(base(), S)).toBe(true); expect(freieNacht(base(), '2026-12-30')).toBe(false);
+    expect(remindersFor(x, atDay(S, '12:00'), 1).some((r) => r.title.startsWith('Jetzt fasten'))).toBe(true);
+  });
   it('lädt nur ein, wenn sonst nichts offen ist, und höchstens zu einer Sache am Tag', () => {
     const steps = Object.fromEntries(Array.from({ length: 34 }, (_, i) => [addDays(T, -i - 1), i < 5 ? 4200 : 8600])), x = antwort(antwort({ ...s, steps, weights: [{ t: iso(T, '11:15'), kg: 90, src: 'waage' }] }, atDay(T, '11:13'), 'licht', 'ja', 0), atDay(T, '11:14'), 'licht', 'reicht');
     const erste = at(x, '14:00'); expect(erste).toMatchObject({ id: 'gehen', title: 'Schuhe an.', lad: true, sub: 'Sonst ist nichts offen. Den Rest entscheidest du an der Tür.' });
@@ -209,6 +227,14 @@ describe('Worte', () => {
       const s = setzeKurs(daten, T, id, lage(daten, T), { hebel: h.id }), g = grund(id, lage(s, T)), a = ansage(s); expect(g.length).toBeGreaterThan(20); expect(g.length, g).toBeLessThan(150); expect(a.length).toBeGreaterThan(20); expect(a.length, a).toBeLessThan(140);
       for (const t of [g, a, stand(s, T)]) expect(t).not.toMatch(/NaN|undefined|null|Infinity|!/); if (id !== 'laeuft') expect(a).not.toMatch(/Nichts ändern/); expect(typeof geschafft(s, id, lage(s, T))).toBe('boolean');
     }
+  });
+  it('erklären auf der Karte, warum die App wechselt', () => {
+    const s = pruefe(base({ sleep: spaet }), T), mit = (id: KursId, hebel: string, log: Partial<KursLog>, seit = T) => karte({ ...s, kurs: { id, hebel, seit, ab: T, vorher: null, log: [{ id: 'rhythmus', hebel: 'morgen', von: '2026-06-01', bis: T, vorher: 570, nachher: 520, warum: 'wirkt', ...log } as KursLog] } }, T);
+    expect(karte(s, T)).toEqual({ kopf: 'Dein Kurs: Früher schlafen', text: 'Du schläfst lang genug, meist 7 h 50. Aber erst ab etwa 03:30.\n\nEs zählt nur der Morgen: auf bis 11:15, dann Rollo hoch. Der Morgen zieht den Abend nach.' });
+    expect(mit('rhythmus', 'morgen', {}, '2026-06-01')).toEqual({ kopf: 'Es bewegt sich: Früher schlafen', text: 'Eingeschlafen meist um 02:40, vorher um 03:30. Weiter so.' });
+    expect(mit('rhythmus', 'abend', { warum: 'kam-nicht-an' }, '2026-06-01').text).toMatch(/^Nicht angekommen: der Morgen\.\n\nJetzt der Abend: Bildschirm aus bis/); expect(mit('rhythmus', 'essen', { hebel: 'abend', warum: 'half-nicht' }, '2026-06-01')).toMatchObject({ kopf: 'Früher schlafen, anderer Hebel', text: expect.stringMatching(/^Gemacht, aber ohne Wirkung: der Abend\.\n\nJetzt das Essen/) });
+    expect(mit('laeuft', 'halten', { warum: 'geschafft', nachher: 350 })).toEqual({ kopf: 'Geschafft: Früher schlafen', text: 'Eingeschlafen meist um 23:50, vorher um 03:30.\n\nNichts ändern. Wiegen, Licht, weiter so.' }); expect(mit('gehen', 'tuer', { warum: 'geschafft', nachher: 350 }).text).toMatch(/Als Nächstes: Mehr gehen\. .*Schuhe an/); expect(mit('schlaf', 'abend', { warum: 'dringender' }).kopf).toBe('Neuer Kurs: Mehr schlafen');
+    for (const id of RANG) for (const h of KURSE[id].hebel) for (const warum of Object.keys(AUSGANG) as Ausgang[]) for (const alt of RANG) { const x = karte({ ...s, kurs: { id, hebel: h.id, seit: T, ab: T, vorher: 1, log: [{ id: alt, hebel: KURSE[alt].hebel[0]!.id, von: T, bis: T, vorher: 3, nachher: 2, warum }] } }, T); expect(`${x.kopf} ${x.text}`).not.toMatch(/NaN|undefined|null|  /); expect(x.kopf.length).toBeLessThan(44); expect(x.text.length).toBeGreaterThan(8); }
   });
   it('nennen den Grund hinter kurzen Nächten: spät eingeschlafen und früh raus', () => {
     const davor = naechte([['03:30', '07:40'], ['03:10', '07:50'], ['04:00', '08:20'], ['03:20', '08:00'], ['03:00', '07:30']], addDays(T, -5)), s = pruefe(base({ sleep: [...davor, ...spaet] }), T), g = grund('rhythmus', lage(s, T));

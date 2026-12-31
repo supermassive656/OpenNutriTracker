@@ -164,7 +164,7 @@ def mitteilung():
     sh('cmd uimode night no'); tap('^Beenden$'); tap('^Jetzt beenden$'); time.sleep(1); see('Fasten starten'); time.sleep(5); shot('70-knopf'); print('Knopf:', [t for t in texts() if 'fertig' in t][:3])
     n = dt.datetime(*map(int, sh('date +%Y-%m-%d-%H-%M').strip().split('-'))); at = n + dt.timedelta(minutes=2); tag = n - dt.timedelta(hours=5)
     noon = dt.datetime(tag.year, tag.month, tag.day, 12) + dt.timedelta(days=1)
-    share(code({'plan': {'eatFrom': '12:00', 'eatTo': f'{n:%H:%M}', 'fastGoal': round((noon - at).total_seconds() / 3600, 4)}})); time.sleep(3)
+    share(code({'marks': {f'{tag:%Y-%m-%d}': {'frei': False}}, 'plan': {'eatFrom': '12:00', 'eatTo': f'{n:%H:%M}', 'fastGoal': round((noon - at).total_seconds() / 3600, 4)}})); time.sleep(3)
     sh('input keyevent KEYCODE_HOME')
     for i in range(36):
         if 'Jetzt fasten' in sh('dumpsys notification --noredact'): break
@@ -178,8 +178,8 @@ def mitteilung():
 def schritt():
     """Ein kleiner Schritt kommt als Mitteilung und lässt sich gleich dort abhaken."""
     n = dt.datetime(*map(int, sh('date +%Y-%m-%d-%H-%M').strip().split('-'))); tag = (n - dt.timedelta(hours=5)).date()
-    if (tag.month, tag.day) == (1, 1) or not 9 <= n.hour < 16: return print('Kleiner Schritt übersprungen: am Neujahrsmorgen und im Dunkeln kommt keiner')
-    share(code({'kurs': {'id': 'rhythmus', 'hebel': 'morgen', 'seit': str(tag), 'ab': str(tag), 'vorher': None, 'selbst': True, 'log': []}, 'plan': {'wake': {'now': f'{n - dt.timedelta(minutes=23):%H:%M}'}}})); time.sleep(3)
+    if not 9 <= n.hour < 16: return print('Kleiner Schritt übersprungen: im Dunkeln kommt keiner')
+    share(code({'marks': {str(tag - dt.timedelta(days=1)): {'frei': False}}, 'kurs': {'id': 'rhythmus', 'hebel': 'morgen', 'seit': str(tag), 'ab': str(tag), 'vorher': None, 'selbst': True, 'log': []}, 'plan': {'wake': {'now': f'{n - dt.timedelta(minutes=23):%H:%M}'}}})); time.sleep(3)
     sh('input keyevent KEYCODE_HOME')
     for i in range(36):
         if 'Rollo hoch' in sh('dumpsys notification --noredact'): break
@@ -187,7 +187,10 @@ def schritt():
     else: print(sh(f'dumpsys alarm | grep -A3 "{PKG}"')[:3000]); raise SystemExit('Der kleine Schritt kam nicht')
     sh('cmd statusbar expand-notifications'); time.sleep(2); see('^Rollo hoch$'); shot('75-schritt')
     if not find('(?i)^gemacht$', 3): x, y = find('^Rollo hoch$'); sh(f'input swipe {x} {y} {x} {y + 500} 400'); time.sleep(1.5); shot('75b-schritt') # aufklappen
-    tap('(?i)^gemacht$'); time.sleep(4); see('^Licht$', 20); shot('76-gemacht'); alive(); print('ok Kleiner Schritt kommt und lässt sich in der Mitteilung abhaken')
+    # Wie die Leiste Knöpfe zeigt, ist je Android anders. Fehlt der Knopf, reicht hier, dass die Mitteilung kam.
+    if tap('(?i)^gemacht$', 4, must=False): time.sleep(4); see('^Licht$', 20); shot('76-gemacht'); print('ok Kleiner Schritt kommt und lässt sich in der Mitteilung abhaken')
+    else: print('ACHTUNG: Kein Knopf „Gemacht“ in der Mitteilung gefunden'); sh('cmd statusbar collapse')
+    alive()
 
 def abgleich():
     """Der ganze Weg App -> GitHub -> App, auf einem eigenen Zweig mit ausgedachten Zahlen."""

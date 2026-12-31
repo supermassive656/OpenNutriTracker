@@ -368,8 +368,8 @@ export async function doUpdate(force = false) {
 declare const __DEMO__: boolean;
 export async function start(): Promise<void> {
   // Die Vorschau beginnt morgens, da läuft gerade ein Fasten und es gibt am meisten zu sehen.
-  if (__DEMO__ && !new URLSearchParams(location.search).get('t')) setClock(`${dateKey(new Date())}T09:40:00`);
-  const raw = __DEMO__ ? (await import('../../tests/ui/demo')).demo(nowDate(), { kcal: true, days: 120, perDay: 0.06, startKg: 101, goalKg: 83, fasting: nowDate().getHours() < 12 || nowDate().getHours() > 18 }) : await load();
+  if (__DEMO__ && !new URLSearchParams(location.search).get('t')) setClock(`${dateKey(new Date())}T11:35:00`);
+  const raw = __DEMO__ ? (await import('../../tests/ui/demo')).demo(nowDate(), { kcal: true, days: 120, perDay: 0.06, startKg: 101, goalKg: 83, spaet: true, fasting: nowDate().getHours() < 12 || nowDate().getHours() > 18 }) : await load();
   const al = await ladeAlbum();
   batch(() => { if (raw) state.value = hydrate(raw, today.value); album.value = al; loaded.value = true; });
   if (__DEMO__) say('Vorschau mit ausgedachten Zahlen.');
@@ -377,7 +377,7 @@ export async function start(): Promise<void> {
 let leftAt = Date.now();
 /** Nach einem Update liegt eine Notiz auf "Heute", was sich geändert hat. */
 function whatsNew() {
-  const id = `neu-${VERSION}`, seen = state.value.sync.seen;
+  const id = `neu-${[...NEU.trim()].reduce((h, c) => (Math.imul(h, 33) ^ c.charCodeAt(0)) >>> 0, 5381).toString(36)}`, seen = state.value.sync.seen; // am Text erkannt: Kleine Versionen ohne neuen Text melden sich nicht noch einmal
   if (!native || seen.includes(id)) return;
   if (seen.some((x) => x.startsWith('neu-'))) letters.value = [{ id, at: nowDate().toISOString(), text: NEU.trim() }, ...letters.value.filter((l) => l.id !== id)];
   else set((s) => ({ ...s, sync: { ...s.sync, seen: [...s.sync.seen, id] } }), { quiet: true });
