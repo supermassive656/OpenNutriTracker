@@ -20,6 +20,30 @@ export interface Marks {
   off?: string;      // Bildschirm aus
   week?: string;     // Wochenblick gemacht
   skip?: string[];   // heute bewusst ausgelassene Schritte
+  frei?: boolean;    // dieser Tag und seine Nacht zählen nicht
+}
+
+// --- Kleine Schritte, Nutzung, Kurs ------------------------------------
+export type Art = 'auf' | 'waage' | 'licht' | 'foto' | 'kueche' | 'schirm' | 'gehen';
+/** Ein kleiner Schritt an einem Tag. Zeiten in Minuten ab 5 Uhr. z: zuerst gezeigt, g: angebotene Größe, k: selbst kleiner gewählt, n: gemachte Größe (-1: keine), r und t: Antwort und wann. */
+export interface Probe { z: number; g: number; k?: number; n: number; r?: 'ja' | 'reicht' | 'nein'; t?: number }
+/** Was an einem Tag in der App passiert ist. auf: wann geöffnet, wo: welche Seiten wie oft, s: die kleinen Schritte. */
+export interface Spur { auf?: number[]; wo?: Record<string, number>; s?: Partial<Record<Art, Probe>> }
+
+export type KursId = 'wieder' | 'schlaf' | 'rhythmus' | 'kueche' | 'gehen' | 'steht' | 'laeuft';
+export type Ausgang = 'geschafft' | 'wirkt' | 'half-nicht' | 'kam-nicht-an' | 'dringender' | 'selbst';
+export interface KursLog { id: KursId; hebel: string; von: string; bis: string; vorher: number | null; nachher: number | null; warum: Ausgang }
+/** Woran gerade gearbeitet wird: ein Engpass, ein Hebel. */
+export interface Kurs {
+  id: KursId;
+  hebel: string;
+  seit: string;            // Tag, seit dem dieser Kurs gilt
+  ab: string;              // Tag, seit dem dieser Hebel gilt
+  vorher: number | null;   // Messwert, als der Hebel anfing
+  neu?: boolean;           // noch nicht angesehen
+  selbst?: boolean;        // von Hand gewählt
+  davor?: Pick<Kurs, 'id' | 'hebel' | 'seit' | 'ab' | 'vorher' | 'selbst'>; // was nach "Wieder rein" weitergeht
+  log: KursLog[];
 }
 
 export type NoteKind = 'notiz' | 'aufgabe' | 'gut' | 'wunsch';
@@ -41,6 +65,7 @@ export interface Plan {
   fastGoal: number;          // Stunden
   sweetDays: number[];
   screensOff: string;
+  schirm?: { ziel: string; seit: string }; // wohin der Bildschirm-Schluss soll und seit wann der jetzige gilt
   wake: WakePlan;
   kcal: number | null;      // Tagesziel, null = keins
   pace: number;             // kg pro Woche
@@ -55,7 +80,7 @@ export interface Profile { height: number; birthYear: number; male: boolean; sta
 
 export interface ScaleCfg { mac?: string; cak?: string; c1?: string; c2?: string; last?: string }
 
-export interface Reminders { wake: boolean; window: boolean; fast: boolean; snack: boolean; dinner: boolean; screens: boolean; training: boolean; start: boolean }
+export interface Reminders { wake: boolean; window: boolean; fast: boolean; snack: boolean; dinner: boolean; screens: boolean; training: boolean; start: boolean; schritte: boolean }
 
 export interface State {
   v: 1;
@@ -82,6 +107,9 @@ export interface State {
   theme: 'auto' | 'hell' | 'dunkel';
   exported?: string;
   muster: { seen: string[]; charts: ChartPick[] }; // schon gezeigte Muster, gemerkte Charts
+  kurs?: Kurs;
+  spur: Record<string, Spur>;
+  nutzung: boolean;          // mitschreiben, wann die App offen ist und welche Seiten
 }
 /** Ein selbst gebauter Chart: y je nach x. x ist eine Größe, 'datum' oder 'wochentag'. */
 export interface ChartPick { y: string; x: string; lag: 0 | 1 }
@@ -115,11 +143,12 @@ export function defaults(today: string): State {
     ],
     training: [], notes: [],
     scale: {},
-    reminders: { wake: true, window: false, fast: true, snack: true, dinner: true, screens: true, training: false, start: true },
+    reminders: { wake: true, window: false, fast: true, snack: true, dinner: true, screens: true, training: false, start: true, schritte: true },
     health: { on: false },
     sync: { repo: '', seen: [] },
     theme: 'auto',
     muster: { seen: [], charts: [] },
+    spur: {}, nutzung: true,
   };
 }
 
@@ -152,8 +181,13 @@ export function hydrate(raw: unknown, today: string): State {
     .filter((f, i, all) => f.end || i === all.length - 1);
   s.exercises = arr<Exercise>(s.exercises);
   s.muster = { seen: arr<string>(s.muster?.seen), charts: arr<ChartPick>(s.muster?.charts).filter((c) => typeof c.x === 'string' && typeof c.y === 'string') };
+  s.spur = Object.fromEntries(Object.entries(isObj(s.spur) ? s.spur : {}).filter(([d, x]) => /^\d{4}-\d\d-\d\d$/.test(d) && isObj(x)).sort(([a], [b]) => a.localeCompare(b)).slice(-SPUR_TAGE));
+  if (s.kurs && !(isObj(s.kurs) && typeof s.kurs.id === 'string' && typeof s.kurs.hebel === 'string' && isDate(s.kurs.seit) && isDate(s.kurs.ab))) delete s.kurs;
+  if (s.kurs) s.kurs.log = arr<KursLog>(s.kurs.log).slice(-40);
   return s;
 }
+/** So viele Tage Nutzung bleiben gespeichert. */
+export const SPUR_TAGE = 120;
 const arr = <T>(x: unknown): T[] => (Array.isArray(x) ? (x as T[]) : []);
 const isDate = (x: unknown): x is string => typeof x === 'string' && !Number.isNaN(Date.parse(x));
 const byT = (a: { t: string }, b: { t: string }) => Date.parse(a.t) - Date.parse(b.t);

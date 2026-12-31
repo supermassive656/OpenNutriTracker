@@ -8,13 +8,15 @@ import { nights } from '../core/sleep';
 import { trendAt } from '../core/trend';
 import { estimateBurn, intakeByDay, targetFor } from '../core/burn';
 import { setAlarm, msg } from '../native/env';
-import { bildlicht, closeDay, licht, doUpdate, fastEnd, fastStart, flash, haus, letterDone, letters, markOff, markOut, markUp, now, open, points, sec, sheet, skip, say, state, tab, today, toggleFocus, trend, updateInfo } from '../app/store';
+import { bildlicht, closeDay, licht, doUpdate, fastEnd, fastStart, flash, haus, letterDone, letters, markOff, markUp, now, nurAbhaken, open, points, schritt, sec, sheet, sieg, skip, say, state, tab, today, toggleFocus, trend, updateInfo, zeige } from '../app/store';
 import { Btn, Icon, Platte } from './kit';
 import { Szene } from './scene';
 import { Foto } from './foto';
 import { wach } from '../core/wetter';
 import { Streifen } from './ueberfahrt';
 import { MusterKarte } from './muster';
+import { KursKarte } from './kurs';
+import { siege } from '../core/schritt';
 
 const two = (n: number) => String(n).padStart(2, '0');
 
@@ -45,15 +47,16 @@ export async function wecker(label = 'Aufstehen') {
 }
 
 function act(step: Step, which: 'cta' | 'alt') {
-  const alt = which === 'alt';
+  const alt = which === 'alt', k = step.klein;
   switch (step.id) {
-    case 'nacht': if (alt && step.alt === 'Ich bin auf') markUp(); else if (alt) open('notiz', 'notiz'); else { markOff(); void wecker(); } return;
+    case 'nacht': if (k && !alt) { schritt('schirm', 'ja', k.g); markOff(); if (state.value.kurs?.id !== 'schlaf') void wecker(); return; } if (alt && step.alt === 'Ich bin auf') markUp(); else if (alt) open('notiz', 'notiz'); else { markOff(); void wecker(); } return;
     case 'schirm': if (alt) open('notiz', 'notiz'); else void wecker(); return;
     case 'auf': markUp(alt && step.woke ? new Date(step.woke) : undefined); return;
     case 'waage': open('wiegen'); return;
-    case 'raus': markOut(); return;
-    case 'essen': case 'snack': case 'abend': open('essen', { step: step.id }); return;
-    case 'fasten': if (alt) skip('fasten'); else { fastStart(undefined, undefined, true); open('fasten'); } return;
+    case 'licht': case 'gehen': if (k) schritt(k.art, !alt ? 'ja' : k.mehr ? 'reicht' : 'kleiner', k.g); return;
+    case 'foto': open('essen', { step: 'essen', foto: true }); return;
+    case 'essen': case 'snack': case 'abend': if (alt) nurAbhaken(); else open('essen', { step: step.id }); return;
+    case 'fasten': if (alt) skip('fasten'); else if (k) { schritt('kueche', 'ja'); fastStart(); } else { fastStart(undefined, undefined, true); open('fasten'); } return;
     case 'warten': open('fasten', 'nachtragen'); return;
     case 'fertig': if (alt) open('essen', {}); else closeDay(); return;
     case 'woche': open('woche'); return;
@@ -62,14 +65,17 @@ function act(step: Step, which: 'cta' | 'alt') {
 }
 
 function Jetzt({ step }: { step: Step }) {
-  const plain = !step.cta && !step.alt;
+  const plain = !step.cta && !step.alt, k = step.klein, w = step.id === 'nacht' ? [] : siege(state.value, now.value);
+  // Zu sehen heißt angeboten: Daraus lernt die App, was liegen bleibt.
+  useEffect(() => { if (k && document.visibilityState === 'visible') zeige(k.art); }, [k?.art, today.value]);
   return <section class={`platte jetzt${plain ? ' nur-text' : ''}`} aria-label="Jetzt dran">
     <h2>{step.title}</h2><p>{step.sub}</p>
     {!plain && <div class="reihe">
       {step.cta && <Btn art="licht" onClick={() => act(step, 'cta')}>{step.cta}</Btn>}
       {step.alt && <Btn onClick={() => act(step, 'alt')}>{step.alt}</Btn>}
-      {step.skip && <Btn art="leise" onClick={() => skip(step.key)}>Heute nicht</Btn>}
+      {step.skip && <Btn art="leise" onClick={() => skip(step.key, k?.art)}>Heute nicht</Btn>}
     </div>}
+    {w.length > 0 && <p class="siege"><span class="nur-vor">Heute geschafft: </span>{w.map((x, i) => <span key={x}><i aria-hidden="true" />{x}{i < w.length - 1 && <span class="nur-vor">, </span>}</span>)}</p>}
   </section>;
 }
 
@@ -128,14 +134,14 @@ export function Heute() {
   const L = licht.value, bl = bildlicht.value, st = bl?.st, hell = bl ? bl.hell : himmel.elev > 1.5;
   return <>
     <div class={`buehne${st ? ' mit-foto' : ''}`} style={{ '--himmel': hell ? '#12242f' : '#f1f5f6' }}>
-      {st ? <Foto an={neu && offen ? neu.from : L.an} ab={neu ? neu.from : undefined} st={st} mond={f.on ? { t: f.part, hell: 0.4 + 0.6 * st.dunkel } : null} wach={wach(t.getHours() + t.getMinutes() / 60, st.dunkel)} tag={t} pause={offen} label={`${L.an} von ${L.n} Fenstern sind an, jedes ist ${Math.round(L.per * 1000)} Gramm.`} />
+      {st ? <Foto an={neu && offen ? neu.from : L.an} ab={neu ? neu.from : undefined} st={st} mond={f.on ? { t: f.part, hell: 0.4 + 0.6 * st.dunkel } : null} wach={wach(t.getHours() + t.getMinutes() / 60, st.dunkel)} tag={t} pause={offen} sieg={sieg.value} label={`${L.an} von ${L.n} Fenstern sind an, jedes ist ${Math.round(L.per * 1000)} Gramm.`} />
         : <Szene h={h} sky={himmel} hour={t.getHours()} body={body} fresh={fresh} label={tr ? { now: kg(tr.kg), goal: kg(s.profile.goalKg, s.profile.goalKg % 1 ? 1 : 0) } : { now: '', goal: kg(s.profile.goalKg, 0) }} />}
       <div class="uhr"><div class="datum">{WD_LONG[weekday(dayKey(t, 0))]}, {fmtDate(dayKey(t, 0))}</div><Uhr /></div>
       {s.modules.waage && <button type="button" class="haus-knopf" aria-label={st ? 'Das Bild erklären' : 'Gewicht ansehen'} onClick={() => { if (st) open('bild'); else tab.value = 'gewicht'; }} />}
     </div>
     <Jetzt step={step} />
-    {/* Nachts bleibt der Rest weg: Es gibt dann nichts zu tun und nichts zu lesen. Nachrichten stehen über dem Boot, damit man sie ohne Scrollen sieht. */}
-    {!nacht && <><Post />
+    {/* Nachts bleibt der Rest weg: Es gibt dann nichts zu tun und nichts zu lesen. Nachrichten stehen direkt unter dem Schritt, damit man sie ohne Scrollen sieht. */}
+    {!nacht && <><Post /><KursKarte />
     {f.on && <Streifen start={f.start} ziel={f.goalMin / 60} h={f.min / 60} pause={offen} go={() => open('fasten')} />}
     {u.kind === 'apk' && <section class="platte"><header><h2>Neue App-Datei</h2><span class="seite">{u.version}</span></header><p class="text">{u.notes}</p><div class="reihe" style="margin-top:14px"><Btn art="licht" onClick={() => { window.open(u.url, '_system'); void doUpdate(true); }}>Laden</Btn></div></section>}
     {s.focus && <section class="platte schritt" aria-label="Schritt der Woche"><button type="button" class={`kasten${s.focus.done ? ' an' : ''}`} aria-label={s.focus.done ? 'Wieder öffnen' : 'Geschafft'} onClick={toggleFocus}>{s.focus.done && <Icon n="haken" s={18} />}</button><button type="button" class={`zt${s.focus.done ? ' erledigt' : ''}`} onClick={() => open('woche')}><span>{s.focus.text}</span><small>Schritt der Woche</small></button></section>}

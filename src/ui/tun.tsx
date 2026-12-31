@@ -153,7 +153,7 @@ export function Hand() {
 }
 
 // --- Essen -------------------------------------------------------------
-interface MealArg { step?: 'essen' | 'snack' | 'abend'; day?: string; edit?: Meal }
+interface MealArg { step?: 'essen' | 'snack' | 'abend'; day?: string; edit?: Meal; foto?: boolean }
 const askText = (m: { id: string; t: string; name: string; kind: MealKind }) => `Schätz bitte Kalorien und Eiweiß für diese Mahlzeit${m.name ? `: ${m.name}` : ''}. Nimm bei Unsicherheit die Mitte. Schreib am Ende genau diesen Block mit deinen Zahlen, damit ich ihn in die App einfügen kann:\n\n\`\`\`json\n${JSON.stringify({ meals: [{ id: m.id, t: m.t, name: m.name || 'Name', kind: m.kind, kcal: 0, prot: 0 }] })}\n\`\`\``;
 
 export function EssenBlatt({ arg }: { arg?: unknown }) {
@@ -170,7 +170,11 @@ export function EssenBlatt({ arg }: { arg?: unknown }) {
     if (keep) keepFood(m.name, m.kcal, m.prot, kind);
     close();
   };
-  const pick = async (f: File | undefined) => { if (f) try { setPhoto(await savePhoto(f, id)); setMore(true); } catch (x) { say(`Das Foto ließ sich nicht lesen: ${msg(x)}`); } };
+  const pick = async (f: File | undefined) => { if (f) try {
+    const foto = await savePhoto(f, id);
+    // Beim kleinen Schritt ist mit dem Foto alles getan.
+    if (a.foto) { addMeal({ id, t: at().toISOString(), name: 'Mahlzeit', kind: 'mahlzeit', photo: foto }); close(); return; }
+    setPhoto(foto); setMore(true); } catch (x) { say(`Das Foto ließ sich nicht lesen: ${msg(x)}`); } };
   const estimate = async () => {
     const text = askText({ id, t: at().toISOString(), name, kind }), src = photo && (await photoSrc(photo));
     const r = src ? await sharePhoto(src, text) : await shareText(text, 'An Claude schicken');
@@ -179,6 +183,7 @@ export function EssenBlatt({ arg }: { arg?: unknown }) {
   };
   if (find) return <Suche back={() => setFind(false)} take={(h, g) => { const x = portion(h, g); setName(h.brand && !h.name.includes(h.brand) ? `${h.name}, ${h.brand}` : h.name); setKcal(x.kcal); setProt(x.prot ?? null); if (x.kcal < 260) setKind('snack'); setMore(true); setFind(false); }} />;
   return <Sheet title={e ? 'Eintrag ändern' : past ? `Eintragen für ${fmtDay(day)}` : 'Was gab es?'}>
+    {!e && !more && a.foto && <label class="btn licht gross"><Icon n="foto" s={24} />Kamera öffnen<input type="file" accept="image/*" capture="environment" hidden onChange={(x) => void pick(x.currentTarget.files?.[0])} /></label>}
     {!e && !more && <>
       <div class="kacheln">{tiles.map((f) => <button type="button" key={f.id} onClick={() => { addMeal({ t: at().toISOString(), name: f.name, kind: f.kind, ...(kcalOn && f.kcal ? { kcal: f.kcal, prot: f.prot } : {}) }); close(); }}><b>{f.name}</b>{kcalOn && f.kcal > 0 && <small>{int(f.kcal)} kcal{f.prot ? `, ${f.prot} g` : ''}</small>}</button>)}</div>
       <div class="reihe voll"><Btn icon="stift" onClick={() => setMore(true)}>Etwas anderes</Btn><label class="btn still"><Icon n="foto" s={21} />Foto<input type="file" accept="image/*" capture="environment" hidden onChange={(x) => void pick(x.currentTarget.files?.[0])} /></label></div>

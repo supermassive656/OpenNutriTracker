@@ -18,7 +18,7 @@ export interface Paket extends Album {
   /** x0, y0, x1, y1; Reihenfolge = Reihenfolge des Angehens */
   fenster: Rechteck[]; nachbarn: Rechteck[]; mond: [number, number][];
 }
-export interface Zustand { an: number; st: Stimmung; tag: Date; mond: { t: number; hell: number } | null; wach: number; zeit: number }
+export interface Zustand { an: number; st: Stimmung; tag: Date; mond: { t: number; hell: number } | null; wach: number; zeit: number; /** Nach einem kleinen Sieg läuft einmal Licht durch alle Fenster, 0 bis 1 */ welle?: number }
 export interface Blick { x: number; oben: number; b: number }
 
 const rnd = (i: number) => { let x = Math.imul(i ^ 0x5bd1e995, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
@@ -58,7 +58,9 @@ export class Maler {
   /** Sternenhimmel: eigene Fläche, nur nachts gebraucht und erst dann angelegt */
   private S: { f: WebGLFramebuffer; t: WebGLTexture; w: number; h: number; stern: WebGLProgram; milch: WebGLProgram; vs: WebGLVertexArrayObject; vm: WebGLVertexArrayObject; n: number; at: number; hdr: boolean } | null = null; private leer: WebGLTexture;
 
+  private links: number; private weit: number; // linke Kante aller Fenster und wie weit sie reichen
   constructor(readonly canvas: HTMLCanvasElement, readonly p: Paket) {
+    this.links = Math.min(...p.fenster.map((r) => r[0]!)); this.weit = Math.max(1, Math.max(...p.fenster.map((r) => r[0]!)) - this.links);
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: false });
     if (!gl) throw new Error('WebGL2 fehlt'); this.gl = gl;
     this.haupt = this.prog(VERT, FRAG); this.licht = this.prog(VERT_LICHT, FRAG_LICHT);
@@ -126,7 +128,9 @@ export class Maler {
     // 1. Lichter. Hinter Laub bleibt von einem Fenster nur ein Schimmer.
     const L: number[] = [], add = (r: readonly number[], f: readonly [number, number, number, number, number], k: number, i: number) => L.push(r[0]!, r[1]!, r[2]!, r[3]!, f[0], f[1], f[2], f[3] * k, f[4], rnd(i * 5 + 2)), frei = (x: string, i: number) => Number(x[i] ?? 9) / 9;
     const licht = (i: number) => { const f = lampe(i); if (f[2] >= f[0]) f[3] *= 0.2 + 0.8 * s.dunkel; return f; }; // Fernseher sieht man tagsüber kaum
-    for (let i = 0; i < Math.min(z.an, p.fenster.length); i++) add(p.fenster[i]!, licht(i), frei(A.frei, i) * (1 - w.mix) + frei(B.frei, i) * w.mix, i);
+    // Am Tag ist die Welle ein Sonnenreflex, sonst sähe man sie auf der hellen Wand kaum.
+    const W0 = z.welle, sonne = 1 - s.dunkel, kamm = (r: readonly number[]) => (W0 == null ? 0 : Math.exp(-((((r[0]! - this.links) / this.weit + 0.10 * Math.sin(r[1]! * 0.02) + 0.18 - W0 * 1.36) / 0.10) ** 2)));
+    for (let i = 0; i < (W0 == null ? Math.min(z.an, p.fenster.length) : p.fenster.length); i++) { const c = kamm(p.fenster[i]!), an = i < z.an; if (an || c > 0.03) add(p.fenster[i]!, licht(i), (frei(A.frei, i) * (1 - w.mix) + frei(B.frei, i) * w.mix) * (an ? 1 + 1.4 * c : 1.1 * c), i); if (c > 0.03 && sonne > 0.02) add(p.fenster[i]!, [1, 0.80, 0.46, 4.2 * sonne, 0], (frei(A.frei, i) * (1 - w.mix) + frei(B.frei, i) * w.mix) * c, i); }
     p.nachbarn.forEach((r, i) => { if (rnd(i * 41 + 9) < z.wach) add(r, licht(i + 5000), 0.62, i + 5000); });
     gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.viewport(0, 0, this.E.w, this.E.h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     if (L.length) {

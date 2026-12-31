@@ -30,14 +30,15 @@ describe('Erinnerungen', () => {
   });
   it('sagt abends einmal, wann du fertig wärst, wenn du jetzt anfängst', () => {
     const s = base(), of = (x: typeof s, now: string) => remindersFor(x, D(now), 2).filter((r) => r.go === 'fasten' && r.title.startsWith('Jetzt'));
-    expect(of(s, '2026-12-30T12:00:00')).toEqual([
-      expect.objectContaining({ at: D('2026-12-30T20:00:00'), title: 'Jetzt fasten? Fertig um 12:00', body: 'Morgen: Genau zum Mittagessen.' }),
-      expect.objectContaining({ at: D('2026-12-31T20:00:00') })]);
-    s.fasts = [{ start: D('2026-12-30T18:35:00').toISOString(), goal: 16 }];           // läuft schon: heute nichts mehr, morgen wieder
-    expect(of(s, '2026-12-30T18:36:00').map((r) => r.at)).toEqual([D('2026-12-31T20:00:00')]);
-    expect(of(s, '2026-12-31T11:00:00').map((r) => r.at)).toEqual([D('2026-12-31T20:00:00'), D('2027-01-01T20:00:00')]);
-    s.fasts = []; s.reminders.start = false; expect(of(s, '2026-12-30T12:00:00')).toEqual([]);
+    expect(of(s, '2026-12-20T12:00:00')).toEqual([
+      expect.objectContaining({ at: D('2026-12-20T20:00:00'), title: 'Jetzt fasten? Fertig um 12:00', body: 'Morgen: Genau zum Mittagessen.' }),
+      expect.objectContaining({ at: D('2026-12-21T20:00:00') })]);
+    s.fasts = [{ start: D('2026-12-20T18:35:00').toISOString(), goal: 16 }];           // läuft schon: heute nichts mehr, morgen wieder
+    expect(of(s, '2026-12-20T18:36:00').map((r) => r.at)).toEqual([D('2026-12-21T20:00:00')]);
+    expect(of(s, '2026-12-21T11:00:00').map((r) => r.at)).toEqual([D('2026-12-21T20:00:00'), D('2026-12-22T20:00:00')]);
+    s.fasts = []; s.reminders.start = false; expect(of(s, '2026-12-20T12:00:00')).toEqual([]);
   });
+  it('lässt Silvester aus', () => { expect(remindersFor(base(), D('2026-12-31T12:00:00'), 2).filter((r) => r.title.startsWith('Jetzt')).map((r) => r.at)).toEqual([D('2027-01-01T20:00:00')]); });
   it('passt zugeklappt auf den Sperrbildschirm', () => {
     const s = base(); s.modules.training = true; s.fasts = [{ start: D('2026-12-29T18:30:00').toISOString(), goal: 16 }];
     for (const r of remindersFor({ ...s, reminders: { ...s.reminders, window: true, training: true } }, D('2026-12-30T05:30:00'), 3)) { expect(r.title.length, r.title).toBeLessThanOrEqual(30); expect(r.body.length, r.body).toBeLessThanOrEqual(38); }

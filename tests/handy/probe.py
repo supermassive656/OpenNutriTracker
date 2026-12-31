@@ -52,6 +52,14 @@ def tap(pat, wait=12, must=True, last=False):
 def see(pat, wait=12):
     if not find(pat, wait): shot('fehlt-' + re.sub(r'\W+', '', pat)[:20]); print('Sichtbar:', texts()[:60]); meldungen(); raise SystemExit(f'Nicht zu sehen: {pat}')
     print('ok', pat, flush=True)
+def hin(pat, mal=6):
+    """Rollt nach unten, bis etwas ganz über der Leiste am unteren Rand steht. Sonst träfe ein Tipp die Leiste."""
+    hoch = int(re.search(r'x(\d+)', sh('wm size')).group(1))
+    for _ in range(mal):
+        p = find(pat, 3)
+        if p and p[1] < hoch * .84: return
+        sh('input swipe 500 1700 500 1250 400'); time.sleep(1)
+    shot('fehlt-' + re.sub(r'\W+', '', pat)[:20]); print('Sichtbar:', texts()[:60]); raise SystemExit(f'Nicht zu erreichen: {pat}')
 def alive():
     crash = adb('logcat', '-d', '-b', 'crash')
     if PKG in crash: print(crash[-4000:]); raise SystemExit('Abgestürzt')
@@ -96,8 +104,11 @@ def main(apk):
     else: shot('02-ohne-frage'); print('Sichtbar:', texts()[:40]); meldungen(); raise SystemExit('Die App fragt nicht nach Mitteilungen')
     time.sleep(2); see('Beenden'); shot('03-heute'); alive()
     n = sh(f'dumpsys alarm | grep -c "{PKG}"').strip(); print('Geplante Erinnerungen im System (Zeilen):', n); assert int(n or 0) > 0
+    # Der Kurs: Aus den späten Nächten findet die App einen Engpass und zeigt ihn als Karte
+    hin('^(Dein|Neuer) Kurs: '); hin('^Alles klar$'); shot('03b-kurs'); tap('^Alles klar$'); assert not find('^(Dein|Neuer) Kurs: ', 1), 'Die Karte bleibt liegen'
+    hin('^(Mehr|Früher) schlafen'); tap('^(Mehr|Früher) schlafen'); see('^Was zählt$'); shot('03c-kurs'); tap('^Schließen$'); alive(); print('ok Kurs')
     # Die Überfahrt: über den Streifen öffnen, auf der Route mit dem Finger vorausschauen, Quellen lesen
-    tap('Überfahrt öffnen'); see('Ganze Fahrt ansehen'); time.sleep(2); shot('04-ueberfahrt'); x, y = find('Durch die Stunden gehen'); b, h = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
+    hin('Überfahrt öffnen'); tap('Überfahrt öffnen'); see('Ganze Fahrt ansehen'); time.sleep(2); shot('04-ueberfahrt'); x, y = find('Durch die Stunden gehen'); b, h = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
     sh(f'input swipe {int(b * .45)} {y} {int(b * .93)} {y} 1500'); see('^(Angelegt|Land in Sicht)$', 4); shot('05-vorschau'); time.sleep(6); tap('^Was ist belegt'); see('Das Boot rechnet mit Durchschnitten'); shot('06-belegt'); tap('^Schließen$'); alive()
     tap('^Mehr$'); tap('^Muster'); see('Je später du einschläfst'); time.sleep(2); shot('07-muster'); tap('^Schließen$'); alive(); print('ok Überfahrt und Muster')
     for i, t in enumerate(['Gewicht', 'Essen', 'Schlaf', 'Mehr']): tap(f'^{t}$'); shot(f'1{i}-{t.lower()}')
@@ -140,6 +151,7 @@ def main(apk):
     k = '0123456789ABCDEF' * 2; share(code({'scale': {'cak': k, 'c1': k, 'c2': k}})); tap('^Gewicht$'); tap('^Wiegen$'); time.sleep(4); shot('26-suche'); print('Suche zeigt:', texts()[-8:]); alive()
     sh('input keyevent KEYCODE_BACK'); time.sleep(1); tap('^Heute$'); sh('cmd uimode night yes'); time.sleep(1); shot('27-ende')
     mitteilung()
+    schritt()
     abgleich()
     # Widget: anheften und auf dem Startbildschirm ansehen
     tap('^Mehr$'); [sh('input swipe 500 1700 500 500 150') for _ in range(3)]; time.sleep(1); tap('Bereiche und Aussehen'); tap('Fasten-Uhr auf den'); time.sleep(2); shot('50-widget-frage')
@@ -162,6 +174,20 @@ def mitteilung():
     sh('cmd statusbar expand-notifications'); time.sleep(2); shot('71-mitteilung'); print('Text:', [t for t in texts() if re.search('fasten|Mittag', t)][:4]); see('^Jetzt fasten. Fertig um 12:00$')
     tap('^Jetzt fasten'); time.sleep(3); see('Fertig (heute|morgen)', 20); shot('72-planer')
     tap('^Fasten starten$', last=True); time.sleep(1.5); see('^Jetzt beenden$'); see('Fertig .*um 12:00'); shot('73-laeuft'); sh('input keyevent KEYCODE_BACK'); time.sleep(1); see('^Beenden$'); see('fertig .*um 12:00'); tap('^Beenden$'); time.sleep(1); sh('input swipe 500 1900 500 900 300'); time.sleep(1); tap('^16 h'); time.sleep(1); shot('74-dauer'); sh('input keyevent KEYCODE_BACK'); time.sleep(1); alive(); print('ok Mitteilung erscheint, Antippen öffnet den Planer')
+
+def schritt():
+    """Ein kleiner Schritt kommt als Mitteilung und lässt sich gleich dort abhaken."""
+    n = dt.datetime(*map(int, sh('date +%Y-%m-%d-%H-%M').strip().split('-'))); tag = (n - dt.timedelta(hours=5)).date()
+    if (tag.month, tag.day) == (1, 1) or not 9 <= n.hour < 16: return print('Kleiner Schritt übersprungen: am Neujahrsmorgen und im Dunkeln kommt keiner')
+    share(code({'kurs': {'id': 'rhythmus', 'hebel': 'morgen', 'seit': str(tag), 'ab': str(tag), 'vorher': None, 'selbst': True, 'log': []}, 'plan': {'wake': {'now': f'{n - dt.timedelta(minutes=23):%H:%M}'}}})); time.sleep(3)
+    sh('input keyevent KEYCODE_HOME')
+    for i in range(36):
+        if 'Rollo hoch' in sh('dumpsys notification --noredact'): break
+        time.sleep(10)
+    else: print(sh(f'dumpsys alarm | grep -A3 "{PKG}"')[:3000]); raise SystemExit('Der kleine Schritt kam nicht')
+    sh('cmd statusbar expand-notifications'); time.sleep(2); see('^Rollo hoch$'); shot('75-schritt')
+    if not find('(?i)^gemacht$', 3): x, y = find('^Rollo hoch$'); sh(f'input swipe {x} {y} {x} {y + 500} 400'); time.sleep(1.5); shot('75b-schritt') # aufklappen
+    tap('(?i)^gemacht$'); time.sleep(4); see('^Licht$', 20); shot('76-gemacht'); alive(); print('ok Kleiner Schritt kommt und lässt sich in der Mitteilung abhaken')
 
 def abgleich():
     """Der ganze Weg App -> GitHub -> App, auf einem eigenen Zweig mit ausgedachten Zahlen."""
@@ -195,7 +221,7 @@ def update(old):
     print('Version vorher', before, 'nachher', after); shot('31-nach-update'); alive()
     # Bei kleinen Änderungen ist das die einzige Probe auf Android: einmal durch alle Seiten und in die Überfahrt
     for i, t in enumerate(['Gewicht', 'Essen', 'Schlaf', 'Mehr', 'Heute']): tap(f'^{t}$'); time.sleep(1.5); shot(f'32-{i}'); alive()
-    if find('Überfahrt öffnen', 2): tap('Überfahrt öffnen'); see('Ganze Fahrt ansehen'); time.sleep(2); shot('33-ueberfahrt'); alive()
+    if find('Überfahrt öffnen', 2): hin('Überfahrt öffnen'); tap('Überfahrt öffnen'); see('Ganze Fahrt ansehen'); time.sleep(2); shot('33-ueberfahrt'); alive()
     want = os.environ.get('APP_VERSION'); assert not want or want in after, f'Erwartet {want}'
     print('UPDATE OK')
 def version():

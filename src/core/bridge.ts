@@ -5,11 +5,13 @@
 //  3. privates GitHub-Repo (siehe sync.ts)
 import type { State } from './state';
 import { hydrate, merge } from './state';
-import { addDays, clock, dayKey, fmtDay, fmtDur, int, kg } from './time';
+import { addDays, clock, dayKey, fmtDay, fmtDur, fmtHm, int, kg } from './time';
 import { daily, house, outlook, trendAt } from './trend';
 import { dayComplete, estimateBurn, intakeByDay } from './burn';
 import { fastDays } from './fast';
 import { nights, sleepStats } from './sleep';
+import { AUSGANG, KURSE, dabei, lage, stand, wertText } from './kurs';
+import { SCHRITTE, bilanz, meistAuf } from './schritt';
 
 /** Lesbare Zusammenfassung der letzten Wochen, zum Einfügen in einen Chat. */
 export function summary(s: State, now: Date, days = 28): string {
@@ -35,6 +37,15 @@ export function summary(s: State, now: Date, days = 28): string {
   if (st) L.push(`Schlaf: Ø ${fmtDur(st.avg)}, ein um ${fmt18(st.bed)}, auf um ${fmt18(st.wake)} (Median, ${st.n} Nächte). Aufstehziel ${s.plan.wake.now}, später ${s.plan.wake.goal}.`);
   const steps = Object.entries(s.steps).filter(([d]) => d >= from && d < today);
   if (steps.length) L.push(`Schritte: Ø ${int(steps.reduce((a, [, n]) => a + n, 0) / steps.length)} am Tag.`);
+  const k = s.kurs;
+  if (k) {
+    const d = dabei(s, today), m = KURSE[k.id].mess;
+    L.push(`Kurs: ${KURSE[k.id].name} (Hebel ${k.hebel}${k.selbst ? ', selbst gewählt' : ''}) seit ${fmtDay(k.seit)}, gemacht an ${d.mit} von ${d.tage} Tagen${stand(s, today) ? `, ${stand(s, today)}` : ''}.${m ? ` Zu Beginn ${wertText(m, k.vorher)}, jetzt ${wertText(m, lage(s, today)[m])}.` : ''}`);
+    if (k.log.length) L.push('Kurse davor: ' + k.log.slice(-6).map((x) => `${KURSE[x.id].name}/${x.hebel} ${x.von.slice(5)} bis ${x.bis.slice(5)} ${AUSGANG[x.warum]}`).join('; ') + '.');
+  }
+  const kl = bilanz(s, today, days); if (kl.length) L.push('Kleine Schritte: ' + kl.map((x) => `${SCHRITTE[x.art].name} ${x.ja} von ${x.an}${x.um ? `, meist ${x.um}` : ''}${x.ruht ? ', macht Pause' : ''}`).join('; ') + '.');
+  const nz = Object.entries(s.spur).filter(([d, x]) => d >= from && x.auf?.length), erst = meistAuf(s, today);
+  if (nz.length) { const wo = new Map<string, number>(); for (const [, x] of nz) for (const [w, n] of Object.entries(x.wo ?? {})) wo.set(w, (wo.get(w) ?? 0) + n); L.push(`App offen an ${nz.length} Tagen${erst != null ? `, zuerst meist gegen ${fmtHm(Math.round((erst + 300) / 10) * 10)}` : ''}. Seiten: ${[...wo].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([w, n]) => `${w} ${n}`).join(', ')}.`); }
   if (s.focus) L.push(`Schritt der Woche: ${s.focus.text}${s.focus.done ? ' (geschafft)' : ''}.`);
   const wish = s.notes.filter((n) => n.kind === 'wunsch' && !n.done);
   if (wish.length) L.push('Wünsche an die App:\n' + wish.map((n) => `- ${n.text}`).join('\n'));

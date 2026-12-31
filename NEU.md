@@ -1,3 +1,3 @@
-Das Fasten ist jetzt eine Überfahrt. Ein kleines Boot verheizt unterwegs seine Ladung: erst das Essen, dann den Zucker im Tank, dann den goldenen Stapel, dein Fett. Tipp darauf, und du kannst durch die Stunden ziehen.
+Die App hat jetzt einen Kurs: Sie sucht in deinen Zahlen den einen Engpass, fordert nur dafür etwas und lässt den Rest ruhen. Bewegt sich nichts, probiert sie einen anderen Hebel.
 
-Beim Scrollen bleibt das Foto zurück, so hat „Heute“ Tiefe.
+Jeder Schritt fängt winzig an und wächst erst, wenn er klappt. Was liegen bleibt, wird kleiner oder kommt in anderer Form wieder.

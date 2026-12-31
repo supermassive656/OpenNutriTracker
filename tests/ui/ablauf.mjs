@@ -17,11 +17,11 @@ let n = 0; const ok = (m) => console.log(`${++n}. ${m}`);
 
 await at('2026-12-30T10:20:00');
 await btn('Text einfügen').click(); await page.locator('textarea').fill('Hier ist deine Einrichtung:\n```json\n' + JSON.stringify(setup) + '\n```\nViel Erfolg'); await btn('Übernehmen').click();
-assert.equal(await step(), 'Aufstehen'); ok('Einrichtung aus eingefügtem Text');
-await btn('Ich bin auf').click(); assert.equal(await step(), 'Auf die Waage'); ok('Aufgestanden');
+assert.equal(await step(), 'Füße auf den Boden.'); ok('Einrichtung aus eingefügtem Text');
+await btn('Ich bin auf').click(); assert.equal(await step(), 'Rollo hoch.'); await btn('Gemacht').click(); assert.equal(await step(), 'Auf die Waage.'); assert.match(await page.locator('.siege').innerText(), /auf 10:20[\s\S]*Licht/); ok('Aufgestanden, der kleinste Schritt zuerst');
 await btn('Wiegen').click(); const fertig = page.getByRole('button', { name: 'Fertig', exact: true }); await fertig.waitFor({ timeout: 15000 }); await fertig.click();
 let s = await st(); assert.equal(s.weights.length, 2); assert.equal(s.profile.restart, false); assert.equal(s.profile.startKg, s.weights[1].kg); assert.equal(s.profile.startDay, '2026-12-30'); ok(`Gewogen: ${s.weights[1].kg} kg, das ist der neue Start`);
-assert.equal(await step(), 'Raus ans Licht'); await btn('Los').click(); s = await st(); assert.ok(s.marks['2026-12-30'].out); ok(`Danach: ${await step()}`);
+assert.equal(await step(), 'Fenster auf, davorstellen.'); assert.match(await page.locator('.jetzt').innerText(), /Wenn du magst: 2 Minuten/); await btn('Reicht').click(); s = await st(); assert.deepEqual([s.spur['2026-12-30'].s.licht.n, s.spur['2026-12-30'].s.licht.r, s.spur['2026-12-30'].s.waage.n], [0, 'reicht', 0]); assert.equal(await page.locator('.siege > span:not(.nur-vor)').count(), 3); ok(`Mehr nur, wenn man mag. Danach: ${await step()}`);
 
 await at('2026-12-30T12:20:00'); assert.equal(await step(), 'Mittagessen'); await page.locator('.jetzt').getByRole('button', { name: 'Eintragen' }).click(); await btn(/^Teller warm/).click();
 s = await st(); assert.equal(s.meals.length, 1); assert.equal(s.meals[0].kcal, undefined); ok('Mittagessen mit einem Tipp, ohne Kalorien');
@@ -30,8 +30,8 @@ await at('2026-12-30T18:10:00'); assert.equal(await step(), 'Abendessen'); await
 assert.equal(await step(), 'Fasten starten'); await page.locator('.jetzt').getByRole('button', { name: 'Start', exact: true }).click(); s = await st(); assert.equal(s.fasts.length, 1); assert.equal(s.fasts[0].start, s.meals[1].t); assert.equal(await page.locator('.blatt .fahrt canvas').count(), 2); ok('Fasten läuft ab der letzten Mahlzeit, das Bild dazu geht auf');
 await at('2026-12-30T18:40:00'); await page.getByRole('navigation').getByRole('button', { name: 'Essen' }).click(); await btn('Eintragen').click(); await btn(/^Kleine Süß/).click(); s = await st(); assert.equal(s.fasts.length, 1); assert.equal(s.fasts[0].start, s.meals[2].t); ok('Nachtisch innerhalb einer Stunde: Beginn rückt nach');
 await at('2026-12-30T23:50:00'); assert.match(await step(), /^Noch 25 Min/); await btn('Kopf leeren').click(); await page.locator('textarea').fill('Steuer nicht vergessen'); await btn('Speichern').click(); s = await st(); assert.equal(s.notes[0].text, 'Steuer nicht vergessen'); ok('Kopf geleert');
-await at('2026-12-31T00:20:00'); assert.equal(await step(), 'Bildschirm aus.'); assert.equal(await page.locator('.fenster').count(), 0); await btn('Wecker stellen').click(); s = await st(); assert.ok(s.marks['2026-12-30'].off); ok('Nacht: nur noch ein Knopf');
-await at('2026-12-31T10:28:00'); assert.equal(await step(), 'Aufstehen'); await btn('Ich bin auf').click(); s = await st(); assert.equal(s.sleep.length, 1); assert.ok(Math.abs(s.sleep[0].min - 593) < 3, String(s.sleep[0].min)); ok(`Schlaf aus zwei Tipps: ${s.sleep[0].min} Minuten`);
+await at('2026-12-31T00:20:00'); assert.equal(await step(), 'Handy ans Kabel, weg vom Bett.'); assert.match(await page.locator('.jetzt').innerText(), /Der Wecker auf 10:30 wird dabei gestellt/); assert.equal(await page.locator('.fenster').count(), 0); await btn('Gemacht').click(); s = await st(); assert.ok(s.marks['2026-12-30'].off); assert.equal(await step(), 'Bildschirm aus.'); ok('Nacht: eine Bewegung, dann ist Ruhe');
+await at('2026-12-31T10:28:00'); assert.equal(await step(), 'Füße auf den Boden.'); await btn('Ich bin auf').click(); s = await st(); assert.equal(s.sleep.length, 1); assert.ok(Math.abs(s.sleep[0].min - 593) < 3, String(s.sleep[0].min)); ok(`Schlaf aus zwei Tipps: ${s.sleep[0].min} Minuten`);
 await at('2026-12-31T12:30:00'); await btn('Beenden').click(); await btn('Jetzt beenden').click(); s = await st(); assert.ok(s.fasts[0].end); assert.ok(Math.abs((Date.parse(s.fasts[0].end) - Date.parse(s.fasts[0].start)) / 36e5 - 17.83) < 0.05); ok('Fasten beendet nach 17 h 50');
 
 // Drei gute Morgen: Das Ziel rückt vor
@@ -101,6 +101,23 @@ await page.getByRole('navigation').getByRole('button', { name: 'Mehr' }).click()
   await page.keyboard.press('Escape'); await at('2027-01-03T12:05:00'); await page.waitForTimeout(1500); assert.equal(await page.getByRole('button', { name: 'Ansehen', exact: true }).count(), 0); await page.waitForTimeout(300); await setzen(alt); await at('2027-01-03T12:06:00');
 }
 ok('Muster: gefunden, mit Bild belegt, eigene Charts gebaut und gemerkt, Karte filtert');
+
+// Kurs: Aus späten Nächten wird "Früher schlafen". Karte, Schritte, Blatt, freier Tag, eigene Wahl, Nutzung abschalten
+{
+  const alt = await st(), x = structuredClone(alt), setzen = (v) => page.evaluate((q) => { const a = JSON.parse(localStorage.getItem('stand-a.json') ?? '{"n":0}'), b = JSON.parse(localStorage.getItem('stand-b.json') ?? '{"n":0}'); localStorage.setItem('stand-a.json', JSON.stringify({ n: Math.max(a.n, b.n) + 1, at: '', state: q })); }, v);
+  delete x.kurs; Object.assign(x, { spur: {}, marks: {}, fasts: [], meals: [], steps: {}, modules: { ...x.modules, essen: 'zeit' }, weights: [{ t: '2027-01-19T10:00:00Z', kg: 93, src: 'waage' }], sleep: [16, 17, 18, 19, 20].map((d) => ({ bed: `2027-01-${d}T03:${20 + (d % 3) * 10}:00+01:00`, wake: `2027-01-${d}T11:${10 + (d % 3) * 5}:00+01:00`, min: 465, src: 'garmin' })) });
+  await page.waitForTimeout(450); await setzen(x); await at('2027-01-20T11:30:00'); const kk = page.getByRole('region', { name: 'Neuer Kurs' }); await kk.waitFor();
+  assert.match(await kk.innerText(), /Dein Kurs: Früher schlafen\s+Du schläfst lang genug, meist 7 h 45\. Aber erst ab etwa 03:\d0\.\s+Es zählt nur der Morgen: auf bis 11:15, dann Rollo hoch\./); assert.equal(await page.locator('.kurszeile').count(), 0); await kk.getByRole('button', { name: 'Alles klar' }).click(); assert.equal(await kk.count(), 0);
+  const zeile = page.locator('.kurszeile'); assert.match(await zeile.innerText(), /Früher schlafen\s+eingeschlafen 03:\d0/); assert.doesNotMatch(await page.locator('.band').innerText(), /Snack|Abendessen/);
+  assert.equal(await step(), 'Füße auf den Boden.'); await btn('Ich bin auf').click(); assert.equal(await step(), 'Rollo hoch.'); await btn('Gemacht').click(); assert.equal(await step(), 'Auf die Waage.'); await btn('Heute nicht').click(); assert.equal(await step(), 'Fenster auf, davorstellen.'); await btn('Gemacht').click(); assert.notEqual(await step(), 'Schuhe an, raus.');
+  s = await st(); assert.deepEqual([s.spur['2027-01-20'].s.licht.n, s.spur['2027-01-20'].s.waage.r, s.kurs.id, s.kurs.hebel, s.plan.wake.now, s.plan.wake.goal], [1, 'nein', 'rhythmus', 'morgen', '11:15', '07:30']); assert.ok(s.spur['2027-01-20'].auf.length && s.spur['2027-01-20'].wo.heute);
+  await zeile.click(); assert.match(await blatt.innerText(), /Früher schlafen[\s\S]*Was zählt[\s\S]*Licht\s+heute gemacht[\s\S]*Was ruht\s+Essen eintragen/); await btn('Was ist belegt?').click(); assert.equal(await page.locator('.stadien li').count(), 4); await blatt.getByRole('button', { name: 'Zurück' }).click();
+  const frei = blatt.getByRole('switch', { name: /^Heute zählt nicht/ }); await frei.click(); await page.keyboard.press('Escape'); assert.equal(await step(), 'Heute zählt nicht.'); await zeile.click(); await frei.click(); assert.notEqual(await page.locator('.jetzt h2').innerText(), 'Heute zählt nicht.');
+  await btn('Anderen Kurs wählen').click(); await blatt.getByRole('radio', { name: 'Mehr gehen' }).click(); assert.match(await blatt.innerText(), /^Mehr gehen[\s\S]*selbst gewählt/); await btn('App entscheiden lassen').click(); assert.match(await blatt.innerText(), /^Früher schlafen/); assert.doesNotMatch(await blatt.innerText(), /selbst gewählt/);
+  const nz = blatt.getByRole('switch', { name: /^Nutzung mitschreiben/ }); await nz.click(); await page.keyboard.press('Escape'); await at('2027-01-20T13:40:00'); await page.getByRole('navigation').getByRole('button', { name: 'Schlaf' }).click(); s = await st(); assert.equal(s.nutzung, false); assert.ok(!s.spur['2027-01-20'].wo.schlaf); assert.ok(!s.spur['2027-01-20'].auf.includes(520));
+  await setzen(alt); await at('2027-01-03T12:06:00');
+}
+ok('Kurs: aus den Nächten erkannt, kleinster Schritt zuerst, freier Tag, eigene Wahl, Nutzung abschaltbar');
 
 // Nachrichten von Claude: Sie kommen bei jedem Öffnen, auch wenn der letzte Abgleich erst eine Minute her ist
 {

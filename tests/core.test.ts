@@ -5,6 +5,7 @@ import { daily, fitLine, house, outlook, trendAt, trendLine } from '../src/core/
 import { estimateBurn, targetFor } from '../src/core/burn';
 import { earlier, endFast, endOf, fastDays, fastState, fits, fmtGoal, guessStart, lastCall, startFast, untilMeal, when } from '../src/core/fast';
 import { advanceWake, nextStep, wakeHits } from '../src/core/plan';
+import { antwort } from '../src/core/schritt';
 import { nights, since18, sleepStats } from '../src/core/sleep';
 import { addMeals, parseFddb, parseWhen } from '../src/core/fddb';
 
@@ -208,9 +209,11 @@ describe('Was ist dran', () => {
     expect(at(d, '07:00').id).toBe('nacht');
     expect(at(d, '10:25').id).toBe('auf');
     d.marks[T] = { up: iso(T, '10:30') };
-    expect(at(d, '10:31').id).toBe('waage');
+    expect(at(d, '10:31')).toMatchObject({ id: 'licht', title: 'Rollo hoch.' });          // das Leichteste zuerst
+    d.spur = antwort(d, new Date(iso(T, '10:31')), 'licht', 'ja', 0).spur;
+    expect(at(d, '10:32').id).toBe('waage');
     d.weights.push({ t: iso(T, '10:35'), kg: 90, src: 'waage' });
-    expect(at(d, '10:36').id).toBe('raus');
+    expect(at(d, '10:36')).toMatchObject({ id: 'licht', title: 'Fenster auf, davorstellen.', alt: 'Reicht' }); // mehr nur, wenn man mag
     d.marks[T]!.out = iso(T, '11:10');
     expect(at(d, '11:15').id).toBe('warten');
     expect(at(d, '12:05').id).toBe('essen');
@@ -233,7 +236,8 @@ describe('Was ist dran', () => {
     expect(at(s({ meals: [meal('11:00')], marks: { [T]: { up: iso(T, '10:00') } } }), '11:30').id).not.toBe('waage');
   });
   it('respektiert "Heute nicht"', () => {
-    expect(at(s({ marks: { [T]: { up: iso(T, '10:30'), skip: ['waage'] } } }), '10:40').id).toBe('raus');
+    expect(at(s({ marks: { [T]: { up: iso(T, '10:30'), skip: ['licht'] } } }), '10:40').id).toBe('waage');
+    expect(at(s({ marks: { [T]: { up: iso(T, '10:30'), skip: ['licht', 'waage'] } } }), '10:40').id).toBe('warten');
   });
   it('schläft aus, ohne zu meckern', () => {
     const x = at(s(), '13:00'); expect(x.id).toBe('auf'); expect(x.sub).toContain('Zählt trotzdem');

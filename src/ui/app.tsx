@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ComponentType } from 'preact';
 import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { sky as himmel, sunElevation } from '../core/sun';
-import { bildlicht, letters, loaded, now, sheet, state, tab, updateInfo } from '../app/store';
+import { benutze, bildlicht, letters, loaded, now, sheet, state, tab, updateInfo } from '../app/store';
 import type { SheetName, Tab } from '../app/store';
 import { anzeige } from '../core/stimmung';
 import { native } from '../native/env';
@@ -16,6 +16,7 @@ import { Mehr } from './mehr';
 import { Start } from './start';
 import { EssenBlatt, FastenBlatt, Hand, Notiz, SchlafBlatt, TrainingBlatt, Wiegen, Woche } from './tun';
 import { MusterBlatt } from './muster';
+import { KursBlatt } from './kurs';
 import { BildBlatt } from './blattbild';
 import { ClaudeBlatt, Erinnern, Fddb, HealthBlatt, Laden, Module, PlanBlatt, Ueber, Uebungen, WaageBlatt, Wer } from './stellen';
 
@@ -23,7 +24,7 @@ const TABS: [Tab, string, IconName][] = [['heute', 'Heute', 'haus'], ['gewicht',
 const PAGES: Record<Tab, ComponentType> = { heute: Heute, gewicht: Gewicht, essen: Essen, schlaf: Schlaf, mehr: Mehr };
 const SHEETS: Record<SheetName, ComponentType<{ arg?: unknown }>> = {
   wiegen: Wiegen, hand: Hand, essen: EssenBlatt, fasten: FastenBlatt, notiz: Notiz, training: TrainingBlatt, schlaf: SchlafBlatt, woche: Woche, muster: MusterBlatt,
-  plan: PlanBlatt, erinnern: Erinnern, claude: ClaudeBlatt, waage: WaageBlatt, laden: Laden, module: Module, wer: Wer, ueber: Ueber, fddb: Fddb, health: HealthBlatt, uebungen: Uebungen, bild: BildBlatt,
+  plan: PlanBlatt, erinnern: Erinnern, claude: ClaudeBlatt, waage: WaageBlatt, laden: Laden, module: Module, wer: Wer, ueber: Ueber, fddb: Fddb, health: HealthBlatt, uebungen: Uebungen, bild: BildBlatt, kurs: KursBlatt,
 };
 
 export const isDark = () => { const t = state.value.theme; return t === 'auto' ? sunElevation(now.value) < -3 : t === 'dunkel'; };
@@ -42,7 +43,7 @@ export function AppView() {
   const dark = isDark(), cur = tab.value, foto = bildlicht.value, sky = foto ? !foto.hell : sunElevation(now.value) <= 1.5, light = cur === 'heute' || !state.value.ready ? sky : dark;
   useEffect(() => { document.documentElement.dataset.thema = dark ? 'dunkel' : 'hell'; document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#162836' : '#f2f5f5'); }, [dark]);
   useEffect(() => { if (native) void SystemBars.setStyle({ style: light || !edge ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => undefined); }, [light]);
-  useEffect(() => { scrollTo(0, 0); }, [cur]);
+  useEffect(() => { scrollTo(0, 0); benutze(cur); }, [cur]);
   if (!loaded.value) return null;
   if (!state.value.ready) return <><Start /><Meldung /></>;
   const m = state.value.modules, show = TABS.filter(([t]) => (t === 'gewicht' ? m.waage : t === 'essen' ? m.essen !== 'aus' : t === 'schlaf' ? m.schlaf : true));

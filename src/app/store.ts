@@ -1,6 +1,6 @@
 // Der Zustand der App und alles, was ihn verändert.
 import { batch, computed, signal } from '@preact/signals';
-import type { Fast, Meal, NoteKind, Plan, Sleep, State, Training, Weight } from '../core/state';
+import type { Art, Fast, KursId, Meal, NoteKind, Plan, Sleep, State, Training, Weight } from '../core/state';
 import { defaults, hydrate, uid } from '../core/state';
 import { MIN, addDays, clock, dateKey, dayKey, fmtDur, kg } from '../core/time';
 import { WINDOWS, daily, fenster, house, trendAt, trendLine } from '../core/trend';
@@ -21,6 +21,8 @@ import NEU from '../../NEU.md?raw';
 import { Geraet, msg, native } from '../native/env';
 import { fastState } from '../core/fast';
 import { findAll } from '../core/muster';
+import { antwort, benutzt, gezeigt } from '../core/schritt';
+import { entscheide, pruefe, schirmLeiter, waehle } from '../core/kurs';
 import { stimmung } from '../core/stimmung';
 import { wetter } from '../core/wetter';
 import type { Album } from '../native/bilder';
@@ -35,18 +37,18 @@ export const now = signal(nowDate());                       // jede Minute
 export const today = computed(() => dayKey(now.value));
 export function tick() {
   const d = nowDate(); sec.value = d;
-  if (Math.floor(d.getTime() / MIN) !== Math.floor(now.value.getTime() / MIN)) { now.value = d; void doInbox(5 * MIN); }
+  if (Math.floor(d.getTime() / MIN) !== Math.floor(now.value.getTime() / MIN)) { const alt = today.value; now.value = d; void doInbox(5 * MIN); if (today.value !== alt) kursPruefen(); }
 }
 
 // --- Oberfläche --------------------------------------------------------
 export type Tab = 'heute' | 'gewicht' | 'essen' | 'schlaf' | 'mehr';
-export type SheetName = 'wiegen' | 'hand' | 'essen' | 'fasten' | 'notiz' | 'training' | 'schlaf' | 'plan' | 'erinnern' | 'claude' | 'waage' | 'laden' | 'module' | 'wer' | 'ueber' | 'fddb' | 'health' | 'uebungen' | 'woche' | 'muster' | 'bild';
+export type SheetName = 'wiegen' | 'hand' | 'essen' | 'fasten' | 'notiz' | 'training' | 'schlaf' | 'plan' | 'erinnern' | 'claude' | 'waage' | 'laden' | 'module' | 'wer' | 'ueber' | 'fddb' | 'health' | 'uebungen' | 'woche' | 'muster' | 'bild' | 'kurs';
 export interface SheetOpen { name: SheetName; arg?: unknown }
 export const tab = signal<Tab>('heute');
 export interface Toast { text: string; undo?: () => void; id: number }
 export const toast = signal<Toast | null>(null);
 export const sheet = signal<SheetOpen | null>(null);
-export const open = (name: SheetName, arg?: unknown) => { toast.value = null; sheet.value = { name, arg }; };
+export const open = (name: SheetName, arg?: unknown) => { toast.value = null; sheet.value = { name, arg }; benutze(name); };
 export const close = () => { sheet.value = null; };
 
 let toastN = 0, toastT: ReturnType<typeof setTimeout> | undefined;
@@ -126,6 +128,33 @@ export const muster = computed(() => {
 export const seenMuster = (ids: string[]) => set((s) => { const neu = ids.filter((i) => !s.muster.seen.includes(i)); return neu.length ? { ...s, muster: { ...s.muster, seen: [...s.muster.seen, ...neu] } } : s; });
 export const setCharts = (charts: State['muster']['charts']) => set((s) => ({ ...s, muster: { ...s.muster, charts } }));
 
+// --- Kurs, kleine Schritte, Nutzung -------------------------------------
+/** Schreibt mit, wann die App offen ist und welche Seiten, wenn das eingeschaltet ist. Bleibt auf dem Handy und im eigenen Repo. */
+export function benutze(wo?: string) { if (loaded.value && state.value.ready && !__DEMO__) set((s) => benutzt(s, nowDate(), wo), { quiet: true }); }
+export const zeige = (a: Art) => set((s) => gezeigt(s, nowDate(), a), { quiet: true });
+/** Zählt kleine Siege, damit das Foto kurz antworten kann. */
+export const sieg = signal(0);
+/** Ein kleiner Schritt ist beantwortet. "Gemacht" lässt das Licht durch die Fenster laufen. */
+export function schritt(a: Art, r: 'ja' | 'reicht' | 'nein' | 'kleiner', g = 0) {
+  const n = nowDate();
+  set((s) => { const x = antwort(s, n, a, r, g); return a === 'licht' && r === 'ja' && g >= 2 ? { ...x, marks: mark(x, dayKey(n), { out: n.toISOString() }) } : x; });
+  if (r === 'ja') sieg.value++;
+}
+/** Stimmt der Kurs noch? Rechnet nur neu, wenn ein neuer Tag beginnt oder neue Messwerte da sind. */
+let kKey: unknown[] = [];
+export function kursPruefen() {
+  const s = state.value, k = [today.value, s.sleep, s.steps, s.weights, s.fasts, s.modules, s.plan.wake.goal];
+  if (!loaded.value || !s.ready || !k.some((x, i) => x !== kKey[i])) return;
+  kKey = k;
+  set((q) => { const n = pruefe(q, today.value, muster.value.list), plan = schirmLeiter(n, today.value); return n === q && plan === q.plan ? q : { ...n, plan }; });
+}
+export const kursWaehlen = (id: KursId) => set((s) => waehle(s, today.value, id));
+/** Der neue Kurs ist gelesen. */
+export const kursGesehen = () => set((s) => (s.kurs?.neu ? { ...s, kurs: { ...s.kurs, neu: undefined } } : s));
+/** Die App wählt wieder selbst. */
+export const kursVonSelbst = () => set((s) => entscheide(s, today.value, muster.value.list));
+export const freierTagHeute = (an: boolean) => set((s) => ({ ...s, marks: mark(s, today.value, { frei: an || undefined }) }));
+
 // --- Gewicht -----------------------------------------------------------
 export function addWeight(w: Omit<Weight, 't'> & { t?: string }, quiet = false) {
   const t = w.t ?? nowDate().toISOString(), before = state.value, lit = licht.value.an;
@@ -134,9 +163,9 @@ export function addWeight(w: Omit<Weight, 't'> & { t?: string }, quiet = false) 
     const n = { ...s, weights: [...s.weights, x].sort((a, b) => Date.parse(a.t) - Date.parse(b.t)) };
     // Neustart: Die erste Messung ist der Ausgangspunkt.
     if (s.profile.restart) n.profile = { ...s.profile, restart: false, startKg: x.kg, startDay: dayKey(t) };
-    return n;
+    return dayKey(t) === today.value && (w.src === 'waage' || w.src === 'hand') ? antwort(n, nowDate(), 'waage', 'ja') : n;
   });
-  if (licht.value.an > lit) flash.value = { from: lit, to: licht.value.an };
+  if (licht.value.an > lit) flash.value = { from: lit, to: licht.value.an }; else if (dayKey(t) === today.value) sieg.value++; // neue Fenster sind Antwort genug
   if (state.value.health.on) void writeWeight(x);
   if (!quiet) say(`${kg(x.kg)} kg eingetragen.`, () => { set(() => before); toast.value = null; });
 }
@@ -174,9 +203,10 @@ export function addMeal(m: Omit<Meal, 'id'> & { id?: string }) {
     }
     const known = s.foods.find((x) => x.name === meal.name);
     if (known) n.foods = s.foods.map((x) => (x === known ? { ...x, n: (x.n ?? 0) + 1 } : x));
-    return n;
+    return meal.photo && dayKey(meal.t) === today.value ? antwort(n, nowDate(), 'foto', 'ja') : n;
   }, `${meal.name} eingetragen.`);
   if (extra && toast.value) toast.value = { ...toast.value, text: toast.value.text + extra };
+  if (m.photo) sieg.value++;
 }
 export const editMeal = (id: string, next: Partial<Meal>) => set((s) => ({ ...s, meals: s.meals.map((m) => (m.id === id ? { ...m, ...next } : m)).sort((a, b) => Date.parse(a.t) - Date.parse(b.t)) }));
 export function removeMeal(m: Meal) {
@@ -193,6 +223,9 @@ export const removeFood = (id: string) => setUndo((s) => ({ ...s, foods: s.foods
 const mark = (s: State, day: string, m: Partial<State['marks'][string]>) => ({ ...s.marks, [day]: { ...s.marks[day], ...m } });
 function unskip(s: State, key: string, day = today.value) { const m = s.marks[day]; return m?.skip?.includes(key) ? mark(s, day, { skip: m.skip.filter((k) => k !== key) }) : s.marks; }
 
+/** Solange es nur um mehr Schlaf geht, wandert das Aufstehziel nicht nach vorn. */
+const vor = (s: State, day: string) => (s.kurs?.id === 'schlaf' ? s.plan : advanceWake(s.plan, s.marks, day));
+
 export function markUp(at?: Date) {
   const t = (at ?? nowDate()).toISOString(), day = dayKey(t), before = state.value;
   set((s) => {
@@ -200,17 +233,19 @@ export function markUp(at?: Date) {
     const off = s.marks[addDays(day, -1)]?.off;
     const guess = sleepFromMarks(off, t);
     if (guess && !nights(s.sleep, day, 1)[0]) n.sleep = [...s.sleep, guess];
-    n.plan = advanceWake(n.plan, n.marks, day);
+    n.plan = vor(n, day);
     return n;
   });
   const w = state.value.plan.wake;
+  sieg.value++;
   say(w.now !== before.plan.wake.now ? `Stufe geschafft. Ab morgen ist ${w.now} dran.` : `Auf seit ${clock(t)}.`, () => { set(() => before); toast.value = null; });
 }
-export const markOut = () => setUndo((s) => ({ ...s, marks: mark(s, today.value, { out: nowDate().toISOString() }) }), 'Draußen gewesen: eingetragen.');
 export const markOff = () => { const n = nowDate(), day = dayKey(n); set((s) => ({ ...s, marks: mark(s, day, { off: n.toISOString() }) })); };
 export const closeDay = (day = today.value) => setUndo((s) => ({ ...s, marks: mark(s, day, { closed: nowDate().toISOString() }) }), 'Tag vollständig.');
 export const reopenDay = (day = today.value) => set((s) => ({ ...s, marks: mark(s, day, { closed: undefined }) }));
-export const skip = (key: string) => setUndo((s) => ({ ...s, marks: mark(s, today.value, { skip: [...(s.marks[today.value]?.skip ?? []), key] }) }), 'Für heute weg.');
+export const skip = (key: string, a?: Art) => setUndo((s) => { const n = { ...s, marks: mark(s, today.value, { skip: [...(s.marks[today.value]?.skip ?? []), key] }) }; return a ? antwort(n, nowDate(), a, 'nein') : n; }, 'Für heute weg.');
+/** Gegessen, ohne mehr dazu zu sagen. */
+export const nurAbhaken = () => addMeal({ t: nowDate().toISOString(), name: 'Mahlzeit', kind: 'mahlzeit' });
 export const setFocus = (text: string) => set((s) => ({ ...s, focus: text.trim() ? { text: text.trim(), since: today.value } : undefined, marks: mark(s, today.value, { week: nowDate().toISOString() }) }));
 export const toggleFocus = () => set((s) => (s.focus ? { ...s, focus: { ...s.focus, done: s.focus.done ? undefined : nowDate().toISOString() } } : s));
 export const setSleep = (x: Sleep) => set((s) => { const day = dayKey(x.wake, 180); return { ...s, sleep: [...s.sleep.filter((o) => !(o.src === 'hand' && dayKey(o.wake, 180) === day)), x].sort((a, b) => Date.parse(a.wake) - Date.parse(b.wake)) }; });
@@ -229,7 +264,7 @@ export function askReminders() { void notifyAllowed(true).then(afterwards).catch
 export function applySetup(text: string): string {
   const before = state.value, next = applyPatch(before, readPatch(text), today.value);
   next.ready = true;
-  set(() => next);
+  set(() => next); kursPruefen();
   if (!before.ready) askReminders();
   const d = { m: next.weights.length - before.weights.length, n: next.sleep.length - before.sleep.length };
   const got = [d.m > 0 && `${d.m} ${d.m === 1 ? 'Messung' : 'Messungen'}`, d.n > 0 && `${d.n} ${d.n === 1 ? 'Nacht' : 'Nächten'}`].filter(Boolean).join(' und ');
@@ -298,6 +333,7 @@ export function letterDone(l: Letter, take: boolean) {
     const next = take && l.patch ? applyPatch(before, l.patch, today.value) : before;
     set(() => ({ ...next, sync: { ...next.sync, seen: [...next.sync.seen.slice(-200), l.id], ...(take && l.patch ? { took: [...(next.sync.took ?? []).slice(-200), l.id] } : {}) } }));
     letters.value = letters.value.filter((x) => x.id !== l.id);
+    if (take && l.patch) kursPruefen();
     if (take && l.patch) say('Übernommen.', () => { set(() => before); letters.value = [l, ...letters.value]; toast.value = null; });
   } catch (e) { say(msg(e)); }
 }
@@ -311,10 +347,11 @@ export async function doHealth(force = false): Promise<string> {
     set((s) => {
       const n = mergeHealth(s, h);
       n.marks = fillUps(n.sleep, n.marks, today.value, n.plan.wake.since);
-      n.plan = advanceWake(n.plan, n.marks, addDays(today.value, -1));
+      n.plan = vor(n, addDays(today.value, -1));
       return n;
     }, { quiet: !force });
-    if (state.value.plan.wake.now !== before.plan.wake.now) say(`Stufe geschafft. Jetzt ist ${state.value.plan.wake.now} dran.`);
+    kursPruefen();
+    if (state.value.plan.wake.now !== before.plan.wake.now && state.value.kurs?.ab === before.kurs?.ab) say(`Stufe geschafft. Jetzt ist ${state.value.plan.wake.now} dran.`);
     const n = state.value.sleep.length - before.sleep.length;
     return h.from.length ? `Gelesen: ${h.sleep.length} Nächte, ${Object.keys(h.steps).length} Tage Schritte${h.meals.length ? `, ${h.meals.length} Mahlzeiten` : ''}.${n > 0 ? '' : ' Nichts Neues.'}` : 'Health Connect gibt noch nichts frei.';
   } catch (e) { return msg(e); }
@@ -348,7 +385,7 @@ function whatsNew() {
 export function resume() {
   // Nach einer längeren Pause ist der richtige Moment für eine neue Version.
   if (updateInfo.value.kind === 'bereit' && !sheet.value && Date.now() - leftAt > 5 * MIN) { void applyUpdate(); return; }
-  tick(); whatsNew(); void doHealth(); void doUpdate(); afterwards();
+  tick(); benutze(); kursPruefen(); whatsNew(); void doHealth(); void doUpdate(); afterwards();
   if (Date.now() - Date.parse(state.value.sync.last ?? '1970-01-01') > 30 * MIN) void doSync(); else void doInbox(15_000);
 }
 export function pause() {

@@ -39,7 +39,7 @@ export function PlanBlatt() {
   </Sheet>;
 }
 
-const REMIND: [keyof typeof state.value.reminders, string, string][] = [['wake', 'Aufstehen', 'zur Aufstehzeit'], ['window', 'Essen ab', 'wenn das Fenster aufgeht'], ['fast', 'Fastenziel erreicht', ''], ['snack', 'Snack', ''], ['dinner', 'Abendessen', '15 Minuten vorher'], ['start', 'Fasten starten', 'abends, mit der Uhrzeit, wann du fertig bist'], ['screens', 'Bildschirm aus', '15 Minuten vorher'], ['training', 'Training', '']];
+const REMIND: [keyof typeof state.value.reminders, string, string][] = [['wake', 'Aufstehen', 'zur Aufstehzeit'], ['schritte', 'Kleine Schritte', 'höchstens einer am Tag, und nach ein paar Tagen Pause'], ['window', 'Essen ab', 'wenn das Fenster aufgeht'], ['fast', 'Fastenziel erreicht', ''], ['snack', 'Snack', ''], ['dinner', 'Abendessen', '15 Minuten vorher'], ['start', 'Fasten starten', 'abends, mit der Uhrzeit, wann du fertig bist'], ['screens', 'Bildschirm aus', '15 Minuten vorher'], ['training', 'Training', '']];
 export function Erinnern() {
   const r = state.value.reminders, [ok, setOk] = useState<boolean | null>(null);
   useEffect(() => { void notifyAllowed().then(setOk); }, []);
