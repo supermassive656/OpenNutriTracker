@@ -313,7 +313,7 @@ export class Boot {
     }
 
     // 5. Ausgabe. Wird etwas erklärt, tritt der Rest zurück.
-    const fo = z.fokus && z.fokus.k > 0.01 ? this.felder.filter((f) => f.d === z.fokus!.d) : [], blende = (x: number, y: number) => { let d = 99; for (const f of fo) d = Math.min(d, Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.y0 - y, 0, y - f.y1))); const f = Math.min(1, Math.floor(kl((d - 1) / 8) * 5 + by(x, y)) / 5); return 1 + z.fokus!.k * ((0.08 + 0.40 * nacht) * (1 - f) - 0.66 * f); };
+    const fo = z.fokus && z.fokus.k > 0.01 ? this.felder.filter((f) => f.d === z.fokus!.d) : [], blende = (x: number, y: number) => { let d = 99; for (const f of fo) d = Math.min(d, (Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.y0 - y, 0, y - f.y1)) - 0.5) / (3 + 0.25 * Math.max(f.x1 - f.x0, f.y1 - f.y0))); const f = Math.min(1, Math.floor(kl(d) * 5 + by(x, y)) / 5); return 1 + z.fokus!.k * (0.45 * nacht * (1 - f) - (0.48 + 0.18 * nacht) * f); };
     const dq = dn.map(Math.sqrt) as unknown as F; // Dunst mischt sich fürs Auge gleichmäßig, sonst stehen dunkle Punkte im hellen Schleier
     const aus = (O: Uint8ClampedArray, A: Float32Array, S: Uint8Array, G: Float32Array, nur: Uint8Array | null) => { for (let i = 0, y = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
       if (nur && !nur[i]) { O[i * 4 + 3] = 0; continue; }

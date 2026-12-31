@@ -36,7 +36,7 @@ describe('Was beim Fasten antreibt', () => {
     expect(BELEGE.find((b) => b.titel === 'Zellpflege')!.sicher).toBe('offen'); for (const d of ['nachtschicht', 'laterne3'] as const) expect(erklaere(d, 19, 0).text).toMatch(/noch niemand gemessen/); expect(erklaere('laterne2', 17, 0).text).toMatch(/so gut wie satt/);
     const alles = BELEGE.map((b) => b.text).join() + ALLE.map((d) => erklaere(d, 17, 0).text).join() + Array.from({ length: 48 }, (_, i) => ansage(i / 2, 20, 0).text).join(); expect(alles).not.toMatch(/entgift|verjüng|heilt|Detox|schärfer als/i);
   });
-  it('erklärt jedes Ding zu jeder Stunde und nennt für alles Quellen', () => { for (const d of ALLE) for (const h of [0.5, 5, 11, 15, 19]) for (const g of [0, 0.8]) { const e = erklaere(d, h, g); expect(e.titel.length).toBeGreaterThan(1); expect(e.text.length).toBeLessThan(215); } expect(BELEGE.every((b) => b.quellen.length > 0 && b.quellen.every((q) => q.url.startsWith('https://')))).toBe(true); });
+  it('erklärt jedes Ding zu jeder Stunde und nennt für alles Quellen', () => { for (const d of ALLE) for (const h of [0.5, 5, 11, 15, 19]) for (const g of [0, 0.8]) { const e = erklaere(d, h, g); expect(e.titel.length).toBeGreaterThan(1); expect(e.text.length).toBeLessThan(140); } expect(BELEGE.every((b) => b.quellen.length > 0 && b.quellen.every((q) => q.url.startsWith('https://')))).toBe(true); });
 });
 
 const lage = (h: number, mehr: Partial<Lage> = {}): Lage => ({ ...lauf(h, 16, see(h)), h, zeit: 50 + h, elev: -20, frueh: true, mond: Math.min(1, h / 16), wind: 0.3, nebel: 0, regen: 0, schnee: 0, wolken: 0.3, fenster: 0.4, schlaf: false, los: 0.4, sommer: false, feuer: 0, ...mehr });

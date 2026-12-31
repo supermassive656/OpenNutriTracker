@@ -79,14 +79,14 @@ export const neuAn = (von: number, bis: number): number[] => { const a = laterne
 export type Ding = 'laterne0' | 'laterne1' | 'laterne2' | 'laterne3' | 'kessel' | 'atem' | 'tank' | 'ladung' | 'essen' | 'katze' | 'du' | 'nachtschicht' | 'haus' | 'tisch' | 'delfin' | 'mond';
 /** Was ein Ding im Bild bedeutet. Erscheint nur beim Antippen. */
 export function erklaere(d: Ding, h: number, hunger: number): { titel: string; text: string } {
-  const an = laternen(h), noch = (t: string) => ` Noch ist sie ${t}.`;
+  const an = laternen(h), aus = (i: number) => (an[i]! < AN ? ' Noch ist sie aus.' : '');
   switch (d) {
-    case 'laterne0': return { titel: 'Ruhige Energie', text: `Nach dem Essen schwankt der Blutzucker. Rund vier Stunden später hält die Leber ihn gleichmäßig, bis du wieder isst.${an[0] < AN ? noch('aus') : ''}` };
-    case 'laterne1': return { titel: 'Reserven offen', text: `Insulin ist niedrig, dein Fett ist zugänglich. Es liefert gerade ${anteilWort(h)} deiner Energie. Einen Schalter gibt es nicht, es wird jede Stunde etwas mehr.` };
-    case 'laterne2': return { titel: 'Klarer Kopf', text: `In 71 Studien dachten Menschen nüchtern so gut wie satt. Aus Fett macht die Leber Ketone, einen Zusatzbrennstoff fürs Gehirn, ${h < 16 ? 'bisher sehr wenig' : 'langsam mehr'}.` };
-    case 'laterne3': return { titel: 'Zellpflege', text: 'Zellen räumen immer auf, beim Fasten vermutlich mehr. Ab welcher Stunde, hat beim Menschen noch niemand gemessen. Darum flackert diese Laterne nur.' };
+    case 'laterne0': return { titel: 'Ruhige Energie', text: `Nach dem Essen schwankt der Blutzucker. Nach rund vier Stunden hält ihn die Leber gleichmäßig.${aus(0)}` };
+    case 'laterne1': return { titel: 'Reserven offen', text: an[1] < AN ? 'Solange Insulin hoch ist, bleibt das meiste Fett im Lager. Danach öffnet es sich langsam, jede Stunde etwas mehr.' : `Insulin ist niedrig, dein Fett zugänglich. Es liefert gerade ${anteilWort(h)} deiner Energie, jede Stunde etwas mehr.` };
+    case 'laterne2': return { titel: 'Klarer Kopf', text: `In 71 Studien dachten Menschen nüchtern so gut wie satt. Dazu kommen Ketone aus Fett, Brennstoff fürs Gehirn, ${h < 16 ? 'bisher sehr wenig' : 'langsam mehr'}.` };
+    case 'laterne3': return { titel: 'Zellpflege', text: 'Zellen räumen immer auf, beim Fasten vermutlich mehr. Ab wann, hat beim Menschen noch niemand gemessen. Darum flackert sie nur.' };
     case 'nachtschicht': return { titel: 'Die Nachtschicht', text: 'Sie räumt in deinen Zellen auf. Wie viel mehr beim Fasten, hat beim Menschen noch niemand gemessen. Darum siehst du sie nur ab und zu.' };
-    case 'kessel': return { titel: 'Der Kessel', text: 'Hier wird alles zu Wärme und Bewegung, auch im Schlaf. Die Tropfen zeigen, woher es kommt: weiß vom Essen, gelb aus dem Tank, golden aus dem Laderaum.' };
+    case 'kessel': return { titel: 'Der Kessel', text: 'Hier wird alles zu Wärme und Bewegung, auch im Schlaf. Tropfen vom Essen sind weiß, aus dem Tank gelb, aus dem Laderaum golden.' };
     case 'atem': return { titel: 'Dein Atem', text: 'Verbranntes Fett atmest du aus: 84 % werden Kohlendioxid, der Rest wird Wasser.' };
     case 'tank': return { titel: 'Der Tank', text: h < 4 ? 'Zucker in der Leber. Er wird nach dem Essen gerade aufgefüllt.' : `Zucker in der Leber, noch etwa ${Math.round(leber(h) * 20) * 5} %. Leer wird er auch nach ${CAP} Stunden nicht.` };
     case 'ladung': return { titel: 'Die Ladung', text: `Dein Fett. Ein Block sind grob ${BLOCK} Gramm, ungefähr eine Stunde. Bisher etwa ${Math.max(0, Math.round(gramm(h) / 5) * 5)} Gramm. Was davon wegbleibt, entscheidet der ganze Tag.` };

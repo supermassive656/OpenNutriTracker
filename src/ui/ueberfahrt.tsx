@@ -76,9 +76,9 @@ const huell = (start: Date, h: number) => seegang(new Date(start.getTime() + h *
 
 /** Der Streifen auf "Heute": das Boot, wie es gerade fährt, dazu zwei, drei Wörter. */
 export function Streifen({ start, ziel, h, pause, go: auf }: { start: Date; ziel: number; h: number; pause?: boolean; go: () => void }) {
-  const a = ansage(h, ziel, huell(start, h)), [neu, setNeu] = useState<string | null>(null), t = useRef<ReturnType<typeof setTimeout> | undefined>(undefined); useEffect(() => () => clearTimeout(t.current), []);
+  const a = ansage(h, ziel, huell(start, h)), [neu, setNeu] = useState<string | null>(null), [unterwegs, setUnterwegs] = useState<string | null>(null), t = useRef<ReturnType<typeof setTimeout> | undefined>(undefined); useEffect(() => () => clearTimeout(t.current), []);
   const melde = (l: number[]) => { setNeu(LATERNEN[l[l.length - 1]!]!); clearTimeout(t.current); t.current = setTimeout(() => setNeu(null), 6000); };
-  return <button type="button" class="streifen" onClick={auf} aria-label={`${a.titel}. ${a.text} Überfahrt öffnen`}><Meer start={start} ziel={ziel} h={h} pause={pause} onNeu={melde} /><span class={neu ? 'ab-jetzt' : undefined} key={neu ?? 'x'}>{neu ? `Ab jetzt: ${neu}` : a.titel}</span></button>;
+  return <button type="button" class="streifen" onClick={auf} aria-label={`${a.titel}. ${a.text} Überfahrt öffnen`}><Meer start={start} ziel={ziel} h={h} pause={pause} onNeu={melde} onSpult={(x) => setUnterwegs(x == null ? null : ansage(x, ziel, huell(start, x)).titel)} /><span class={neu && !unterwegs ? 'ab-jetzt' : undefined} key={(!unterwegs && neu) || 'x'}>{unterwegs ?? (neu ? `Ab jetzt: ${neu}` : a.titel)}</span></button>;
 }
 
 /** Eine Laterne wie die im Bild, Punkt für Punkt. */
