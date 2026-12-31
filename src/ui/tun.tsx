@@ -22,7 +22,7 @@ import { Foto } from './essen';
 import { KINDS } from './mehr';
 import { BIG3, Figur, plan3 } from './big3';
 import { week } from '../core/week';
-import { Koerper, Stadien } from './koerper';
+import { Belegt, Ueberfahrt } from './ueberfahrt';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 const local = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${clock(d)}`;
@@ -68,9 +68,9 @@ function FastenLauf() {
   const s = state.value, t = sec.value, f = fastState(s, t), run = running(s);
   const [end, setEnd] = useState<string | null>(null), [mehr, setMehr] = useState(false);
   if (!f.on || !run) return null;
-  if (mehr) return <Stadien start={f.start} back={() => setMehr(false)} />;
-  return <Sheet title="Fasten läuft">
-    <Koerper start={f.start} goal={run.goal} h={f.min / 60} mehr={() => setMehr(true)} />
+  if (mehr) return <Belegt back={() => setMehr(false)} />;
+  return <Sheet title="Überfahrt" voll>
+    <Ueberfahrt start={f.start} ziel={run.goal} h={f.min / 60} mehr={() => setMehr(true)} />
     <div class="ziel"><h3>{f.done ? `Fertig seit ${clock(f.goalAt)}` : `Fertig ${when(f.goalAt, t)}`}</h3><p>{f.done ? `${fmtDur(f.min)} gefastet.` : `Noch ${fmtDur(f.goalMin - f.min)}.`} {fits(s.plan, f.start, run.goal)}</p></div>
     <Btn art="licht" onClick={() => { fastEnd(); close(); }}>Jetzt beenden</Btn>
     {end == null ? <Btn onClick={() => setEnd(clock(t))}>Ich habe schon früher gegessen</Btn>

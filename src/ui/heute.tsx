@@ -13,7 +13,7 @@ import { Btn, Icon, Platte } from './kit';
 import { Szene } from './scene';
 import { Foto } from './foto';
 import { wach } from '../core/wetter';
-import { Zeiger } from './koerper';
+import { Streifen } from './ueberfahrt';
 import { MusterKarte } from './muster';
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -134,7 +134,7 @@ export function Heute() {
       {s.modules.waage && <button type="button" class="haus-knopf" aria-label={st ? 'Das Bild erklären' : 'Gewicht ansehen'} onClick={() => { if (st) open('bild'); else tab.value = 'gewicht'; }} />}
     </div>
     <Jetzt step={step} />
-    {f.on && !nacht && <Zeiger h={f.min / 60} goal={f.goalMin / 60} go={() => open('fasten')} />}
+    {f.on && !nacht && <Streifen start={f.start} ziel={f.goalMin / 60} h={f.min / 60} pause={offen} go={() => open('fasten')} />}
     {/* Nachts bleibt der Rest weg: Es gibt dann nichts zu tun und nichts zu lesen. */}
     {!nacht && <><Post />
     {u.kind === 'apk' && <section class="platte"><header><h2>Neue App-Datei</h2><span class="seite">{u.version}</span></header><p class="text">{u.notes}</p><div class="reihe" style="margin-top:14px"><Btn art="licht" onClick={() => { window.open(u.url, '_system'); void doUpdate(true); }}>Laden</Btn></div></section>}

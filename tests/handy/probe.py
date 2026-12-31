@@ -96,10 +96,10 @@ def main(apk):
     else: shot('02-ohne-frage'); print('Sichtbar:', texts()[:40]); meldungen(); raise SystemExit('Die App fragt nicht nach Mitteilungen')
     time.sleep(2); see('Beenden'); shot('03-heute'); alive()
     n = sh(f'dumpsys alarm | grep -c "{PKG}"').strip(); print('Geplante Erinnerungen im System (Zeilen):', n); assert int(n or 0) > 0
-    # Das Fastenbild: über den Zeiger öffnen, mit dem Finger vorausschauen, Quellen lesen
-    tap('Fastenbild öffnen'); see('Als Nächstes in'); time.sleep(2); shot('04-bild'); x, y = find('Durch die Stunden gehen'); b, h = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
-    sh(f'input swipe {int(b * .45)} {y} {int(b * .93)} {y} 1500'); see('Vorschau: Stunde 1[89]', 3); shot('05-vorschau'); see('Als Nächstes in', 25); tap('^Was wann passiert$'); see('Das Essen kommt an'); shot('06-stadien'); tap('^Schließen$'); alive()
-    tap('^Mehr$'); tap('^Muster'); see('Je später du einschläfst'); time.sleep(2); shot('07-muster'); tap('^Schließen$'); alive(); print('ok Fastenbild und Muster')
+    # Die Überfahrt: über den Streifen öffnen, auf der Route mit dem Finger vorausschauen, Quellen lesen
+    tap('Überfahrt öffnen'); see('Ganze Fahrt ansehen'); time.sleep(2); shot('04-ueberfahrt'); x, y = find('Durch die Stunden gehen'); b, h = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
+    sh(f'input swipe {int(b * .45)} {y} {int(b * .93)} {y} 1500'); see('^(Angelegt|Land in Sicht)$', 4); shot('05-vorschau'); time.sleep(6); tap('^Was ist belegt'); see('Das Boot rechnet mit Durchschnitten'); shot('06-belegt'); tap('^Schließen$'); alive()
+    tap('^Mehr$'); tap('^Muster'); see('Je später du einschläfst'); time.sleep(2); shot('07-muster'); tap('^Schließen$'); alive(); print('ok Überfahrt und Muster')
     for i, t in enumerate(['Gewicht', 'Essen', 'Schlaf', 'Mehr']): tap(f'^{t}$'); shot(f'1{i}-{t.lower()}')
     # Von Hand wiegen, dann hart beenden: Der Wert muss danach noch da sein.
     tap('^Gewicht$'); tap('^Von Hand$'); sh('input text 88'); time.sleep(.5); shot('20-hand'); tap('^Speichern$'); time.sleep(1.5); shot('21-gewogen')
@@ -177,7 +177,11 @@ def abgleich():
     tap('^Mehr$', 60); sh('input swipe 500 1700 500 700 200'); time.sleep(1); tap('^Claude', 30); tap('Jetzt abgleichen', 30); time.sleep(8); sh('input keyevent KEYCODE_BACK'); time.sleep(1)
     tap('^Heute$', 40); tap('^Das Bild erklären$', 60); see('^Sommer$', 90); time.sleep(8); shot('44-bild'); tap('^Sommer$', 60); time.sleep(10); shot('44b-sommer')
     uhr = lambda: next((int(t[:2]) * 60 + int(t[3:5]) for t in texts() if re.match(r'\d\d:\d\d, Uhrzeit', t)), -1); vorher = uhr()
-    sh('input swipe 500 1900 500 900 300'); see('Warum es heute so aussieht', 60); shot('44c-warum'); assert vorher >= 0 and uhr() - vorher in (0, 1, 2, 3), f'Beim Scrollen hat sich die Uhrzeit verstellt: {vorher} {uhr()}'
+    sh('input swipe 500 1900 500 900 300'); time.sleep(1.5); assert vorher >= 0 and uhr() - vorher in (0, 1, 2, 3), f'Beim Scrollen hat sich die Uhrzeit verstellt: {vorher} {uhr()}'
+    for _ in range(4): # ohne Grafikkarte rollt das Blatt in kleinen Schritten
+        if find('Warum es heute so aussieht', 2): break
+        sh('input swipe 500 2150 500 900 500'); time.sleep(1)
+    see('Warum es heute so aussieht', 20); shot('44c-warum')
     sh('input keyevent KEYCODE_BACK'); time.sleep(2)
     quit_(); launch(); see('Fenstern sind an', 120); time.sleep(8); shot('45-foto-neustart'); alive(); print('ok Abgleich in beide Richtungen, Foto geladen')
 

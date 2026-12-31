@@ -7,7 +7,7 @@ import { muster, open, say, seenMuster, setCharts, state } from '../app/store';
 import { Btn, Chips, Icon, Platte, Row, Sheet } from './kit';
 import { Streu, Verlauf, Wochentage } from './musterbild';
 import { MAP, U, drawMap, mapTiles } from './acht';
-import { Leinwand } from './koerper';
+import { Leinwand } from './leinwand';
 
 const label = (m: M) => (m.status === 'klar' ? (m.note ? 'Klar, aber erklärbar' : 'Klar') : 'Hinweis');
 const beleg = (m: M) => (m.status === 'hinweis' ? 'Das kann noch Zufall sein. Mehr Tage klären es.' : m.kind === 'paar' ? `${m.n} ${m.unit}, in der ersten und in der zweiten Hälfte gleich.` : m.kind === 'verlauf' ? `${m.n} Wochen verglichen.` : '');
